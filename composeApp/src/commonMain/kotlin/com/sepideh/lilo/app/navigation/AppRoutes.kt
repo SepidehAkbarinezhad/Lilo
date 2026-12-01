@@ -14,6 +14,9 @@ sealed class AppRoutes {
     @Serializable
     data object Settings : AppRoutes()
 
+    @Serializable
+    data object BackupRestore : AppRoutes()
+
 
     @Serializable
     sealed class Tasks : AppRoutes() {

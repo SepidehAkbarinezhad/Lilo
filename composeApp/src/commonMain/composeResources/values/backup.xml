@@ -1,0 +1,10 @@
+<resources>
+    <string name="backup_create_title">Create backup</string>
+    <string name="backup_create_description">Save your Lilo data to a backup file</string>
+    <string name="backup_restore_card_title">Restore backup</string>
+    <string name="backup_restore_description">Restore your data from a backup file</string>
+    <string name="backup_card_expanded">Expanded</string>
+    <string name="backup_card_collapsed">Collapsed</string>
+    <string name="backup_card_expand">Expand</string>
+    <string name="backup_card_collapse">Collapse</string>
+</resources>

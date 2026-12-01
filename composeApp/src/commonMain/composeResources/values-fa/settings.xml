@@ -2,6 +2,8 @@
     <string name="settings_reminders_title">یادآوری‌ها</string>
     <string name="settings_reminders_enabled">اعلان یادآوری‌ها</string>
     <string name="settings_reminders_description">با خاموش کردن این گزینه، اعلان یادآوری‌ها متوقف می‌شود؛ اما یادآوری‌های ثبت‌شده حفظ می‌شوند.</string>
+    <string name="backup_restore_title">پشتیبان‌گیری و بازیابی</string>
+    <string name="settings_backup_restore_description">ذخیره و بازیابی اطلاعات لیلو</string>
     <string name="settings_save_error">تغییر تنظیمات کامل نشد. دوباره تلاش کن.</string>
     <string name="settings_retry">تلاش دوباره</string>
     <string name="settings_app_version">نسخه %1$s</string>

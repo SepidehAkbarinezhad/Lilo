@@ -13,12 +13,14 @@ import com.sepideh.lilo.app.navigation.AppRoutes
 import com.sepideh.lilo.core.domain.model.*
 import com.sepideh.lilo.core.presentation.*
 import com.sepideh.lilo.core.presentation.components.*
+import com.sepideh.lilo.core.presentation.icons.LiloIcons
 import com.sepideh.lilo.core.utils.LiloInfo
 import com.sepideh.lilo.settings.presentation.components.*
 import com.sepideh.lilo.settings.presentation.model.labelRes
 import com.sepideh.lilo.settings.presentation.model.iconRes
 import com.sepideh.lilo.ui.theme.LiloExtendedTheme
 import com.sepideh.lilo.ui.theme.LiloSpacing
+import com.sepideh.lilo.ui.theme.LiloSize
 import lilo.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
@@ -49,7 +51,7 @@ fun SettingsScreenRoot(
 }
 
 @Composable
-fun SettingsScreen(state: SettingsState, onAction: (SettingsAction) -> Unit, onBack: () -> Boolean, appVersion: String = "") {
+fun SettingsScreen(state: SettingsState, onAction: (BaseAction) -> Unit, onBack: () -> Boolean, appVersion: String = "") {
     val colors = LiloExtendedTheme.colors
     BaseScreen(header = { BaseHeader(title = Res.string.setting_task_title, onBackPressed = onBack) }) {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
@@ -75,6 +77,18 @@ fun SettingsScreen(state: SettingsState, onAction: (SettingsAction) -> Unit, onB
                 }
                 ReminderSetting(state.userPreferences.notificationsEnabled, state.loaded && !state.saving) {
                     onAction(SettingsAction.SetNotifications(it))
+                }
+                SettingsSection(
+                    title = stringResource(Res.string.backup_restore_title),
+                    icon = vectorResource(Res.drawable.lilo_backup_restore),
+                    trailingContent = {
+                        Icon(LiloIcons.Chevron, contentDescription = null,
+                            modifier = Modifier.size(LiloSize.SmallIcon), tint = colors.brand)
+                    },
+                    onClick = { onAction(BaseAction.OnNavigateTo(AppRoutes.BackupRestore)) },
+                ) {
+                    AppText(text = Res.string.settings_backup_restore_description,
+                        textType = TextType.Caption, color = colors.textSecondary)
                 }
                 if (state.failedActions.isNotEmpty() || state.loadFailed) {
                     AppText(text = Res.string.settings_save_error, color = MaterialTheme.colorScheme.error)

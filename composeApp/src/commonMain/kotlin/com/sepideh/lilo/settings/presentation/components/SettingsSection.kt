@@ -1,6 +1,7 @@
 package com.sepideh.lilo.settings.presentation.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,7 +11,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -25,11 +28,16 @@ fun SettingsSection(
     icon: ImageVector,
     headerModifier: Modifier = Modifier,
     trailingContent: @Composable () -> Unit = {},
+    onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val shape = RoundedCornerShape(24.dp)
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier.fillMaxWidth().then(
+            if (onClick != null) Modifier.clip(shape).clickable(role = Role.Button, onClick = onClick)
+            else Modifier,
+        ),
+        shape = shape,
         color = MaterialTheme.colorScheme.surface,
     ) {
         Column(

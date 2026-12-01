@@ -1,0 +1,10 @@
+<resources>
+    <string name="backup_create_title">تهیه نسخه پشتیبان</string>
+    <string name="backup_create_description">ذخیره اطلاعات لیلو در فایل پشتیبان</string>
+    <string name="backup_restore_card_title">بازیابی نسخه پشتیبان</string>
+    <string name="backup_restore_description">بازیابی اطلاعات از فایل پشتیبان</string>
+    <string name="backup_card_expanded">باز</string>
+    <string name="backup_card_collapsed">بسته</string>
+    <string name="backup_card_expand">باز کردن</string>
+    <string name="backup_card_collapse">بستن</string>
+</resources>
