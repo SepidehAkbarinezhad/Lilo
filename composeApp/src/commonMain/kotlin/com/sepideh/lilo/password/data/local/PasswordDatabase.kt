@@ -33,6 +33,9 @@ data class PasswordMetadata(
 
 @Dao
 interface PasswordDao {
+    @Query("SELECT COUNT(*) FROM passwords")
+    fun observePasswordCount(): Flow<Int>
+
     @Query("SELECT id, title, username, website, createdAt, updatedAt, serviceId FROM passwords")
     fun observe(): Flow<List<PasswordMetadata>>
     @Query("SELECT * FROM passwords WHERE id = :id") suspend fun get(id: String): PasswordEntity?
@@ -48,5 +51,6 @@ interface PasswordDao {
 @Database(entities = [PasswordEntity::class, PasswordServiceEntity::class], version = 1, exportSchema = true)
 @ConstructedBy(PasswordDbConstructor::class)
 abstract class PasswordDatabase : RoomDatabase() { abstract fun passwords(): PasswordDao; abstract fun services(): PasswordServiceDao }
-@Suppress("NO_ACTUAL_FOR_EXPECT")
+// Room/KSP generates the actuals; the IDE inspection cannot see ungenerated targets.
+@Suppress("NO_ACTUAL_FOR_EXPECT", "KotlinNoActualForExpect")
 expect object PasswordDbConstructor : RoomDatabaseConstructor<PasswordDatabase> { override fun initialize(): PasswordDatabase }

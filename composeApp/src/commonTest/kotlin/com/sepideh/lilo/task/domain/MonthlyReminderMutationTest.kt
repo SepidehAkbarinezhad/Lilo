@@ -113,6 +113,7 @@ class MonthlyReminderMutationTest {
     }
 
     private class Repo(var row: Task?) : TaskRepository {
+        override fun observeTaskCount(done: Boolean?): kotlinx.coroutines.flow.Flow<Int> = error("Count not used in this fixture")
         override fun getAllTasks() = flowOf(listOfNotNull(row))
         override fun getTasksByFilter(done: Boolean?, priority: List<Int>) = getAllTasks()
         override suspend fun getTaskById(id: Long) = row?.takeIf { it.id == id }

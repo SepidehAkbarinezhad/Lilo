@@ -106,7 +106,7 @@ internal fun BackupRestoreExpandableCard(
             ) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = LiloSpacing.Screen).padding(bottom = LiloSpacing.Screen)) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    // Reserve an empty content container for the next UI milestone; allow it to grow.
+                    // Keep a minimum area for empty sections while allowing populated sections to grow.
                     Column(
                         modifier = Modifier.fillMaxWidth().heightIn(min = LiloSpacing.Section * 2)
                             .padding(top = LiloSpacing.Item),

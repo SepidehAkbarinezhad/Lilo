@@ -150,6 +150,7 @@ class TaskGroupSheetTest {
             override suspend fun updateNotifications(enabled: Boolean) = Unit
         }))
         val repository = object : TaskRepository {
+            override fun observeTaskCount(done: Boolean?): kotlinx.coroutines.flow.Flow<Int> = error("Count not used in this fixture")
             override fun getAllTasks() = flowOf(emptyList<Task>())
             override fun getTasksByFilter(done: Boolean?, priority: List<Int>) = getAllTasks()
             override suspend fun getTaskById(id: Long) = Task(id = id, title = "Original", groupId = 7)

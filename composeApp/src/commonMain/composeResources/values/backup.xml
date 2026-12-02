@@ -7,4 +7,13 @@
     <string name="backup_card_collapsed">Collapsed</string>
     <string name="backup_card_expand">Expand</string>
     <string name="backup_card_collapse">Collapse</string>
+    <string name="backup_select_data">Select the data to include</string>
+    <string name="backup_count_loading">Loading count…</string>
+    <string name="backup_count_error">Couldn’t load count</string>
+    <string name="backup_retry_count">Retry %1$s</string>
+    <string name="backup_continue">Continue</string>
+    <plurals name="backup_record_count">
+        <item quantity="one">%1$s record</item>
+        <item quantity="other">%1$s records</item>
+    </plurals>
 </resources>

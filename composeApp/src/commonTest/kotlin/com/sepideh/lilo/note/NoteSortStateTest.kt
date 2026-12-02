@@ -24,6 +24,7 @@ class NoteSortStateTest {
 
     @Test fun applyingAndDismissingSortingPreserveSearchAndCategory() = runTest {
         val repository = object : NoteRepository {
+            override fun observeNoteCount(): kotlinx.coroutines.flow.Flow<Int> = error("Count not used in this fixture")
             override fun getAllNotes() = flowOf(listOf(
                 Note(id = 1, title = "Zebra", content = "match", groupId = 7, updatedAt = 30),
                 Note(id = 2, title = "Apple", content = "match", groupId = 7, updatedAt = 20),

@@ -9,7 +9,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
-import com.sepideh.lilo.backup.presentation.BackupRestoreScreen
+import com.sepideh.lilo.backup.presentation.BackupRestoreScreenRoot
 import com.sepideh.lilo.home.HomescreenRoot
 import com.sepideh.lilo.home.presentation.HomeViewModel
 import com.sepideh.lilo.note.presentation.detail.NoteDetailViewModel
@@ -125,7 +125,7 @@ fun NavigationGraph(navHostController: NavHostController) {
             )
         }
         composable<AppRoutes.BackupRestore> {
-            BackupRestoreScreen(onBack = onBackPressed)
+            BackupRestoreScreenRoot(viewModel = koinViewModel(), onNavigateTo = onNavigate, onBack = onBackPressed)
         }
 
 

@@ -22,6 +22,7 @@ class AttachmentCommitCancellationTest {
         val images = Images()
         var row = Task(id = 1, title = "Before", imageNames = listOf("old.jpg"))
         val repo = object : TaskRepository {
+            override fun observeTaskCount(done: Boolean?): kotlinx.coroutines.flow.Flow<Int> = error("Count not used in this fixture")
             override fun getAllTasks() = flowOf(listOf(row))
             override fun getTasksByFilter(done: Boolean?, priority: List<Int>) = getAllTasks()
             override suspend fun getTaskById(id: Long) = row
@@ -53,6 +54,7 @@ class AttachmentCommitCancellationTest {
         val images = Images()
         var row = Note(id = 1, title = "Before", imageNames = listOf("old.jpg"))
         val repo = object : NoteRepository {
+            override fun observeNoteCount(): kotlinx.coroutines.flow.Flow<Int> = error("Count not used in this fixture")
             override fun getAllNotes() = flowOf(listOf(row))
             override suspend fun getNoteById(id: Long) = row
             override suspend fun deleteNote(id: Long) = Unit

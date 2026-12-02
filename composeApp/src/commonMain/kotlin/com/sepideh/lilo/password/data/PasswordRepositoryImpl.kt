@@ -12,6 +12,7 @@ import com.sepideh.lilo.password.domain.validation.PasswordValidationException
 import com.sepideh.lilo.password.domain.validation.PasswordValidator
 
 import com.sepideh.lilo.password.data.local.*
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlin.time.Clock
@@ -20,6 +21,8 @@ import kotlin.uuid.Uuid
 
 @OptIn(ExperimentalUuidApi::class)
 class PasswordRepositoryImpl(private val dao: PasswordDao, private val crypto: VaultCrypto, private val services: PasswordServiceRepository) : PasswordRepository {
+    override fun observePasswordCount() = dao.observePasswordCount().distinctUntilChanged()
+
     // Browsing returns only the explicitly public metadata, never decrypted fields.
     override fun observePasswords() = combine(dao.observe(), services.observe()) { rows, services ->
         val servicesById = services.associateBy { it.id }

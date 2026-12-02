@@ -1,5 +1,6 @@
 package com.sepideh.lilo.core.di
 
+import com.sepideh.lilo.backup.di.backupModule
 import com.sepideh.lilo.task.di.taskGroupModule
 import com.sepideh.lilo.home.di.homeModule
 import com.sepideh.lilo.note.di.noteModule
@@ -18,6 +19,7 @@ fun initKoin(config: KoinAppDeclaration? = null) {
         config?.invoke(this)
         modules(
             homeModule,
+            backupModule,
             coreModule,
             settingsModule,
             taskGroupModule,

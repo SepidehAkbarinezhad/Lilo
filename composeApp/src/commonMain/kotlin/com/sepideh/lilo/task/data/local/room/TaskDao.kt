@@ -9,6 +9,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface TaskDao {
+    @Query("SELECT COUNT(*) FROM TaskEntity WHERE (:done IS NULL OR done = :done)")
+    fun observeTaskCount(done: Boolean? = null): Flow<Int>
+
     @Upsert
     suspend fun upsert(task: TaskEntity): Long
 

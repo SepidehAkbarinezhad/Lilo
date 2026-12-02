@@ -52,7 +52,7 @@ class ReminderNotificationsTest {
     }
     @Test fun cancellationNeverDelivers() = runTest {
         var delivered = false
-        val mutations = TaskMutations(Tasks(task()), Scheduler(failure = CancellationException()))
+        val mutations = TaskMutations(Tasks(task()), Scheduler(failure = CancellationException("Reminder delivery cancelled")))
         assertFailsWith<CancellationException> { mutations.deliverReminder(1, at) { delivered = true } }
         assertFalse(delivered)
     }
@@ -93,6 +93,7 @@ class ReminderNotificationsTest {
     @Test fun completionKeepsOtherTasksRemindersScheduled() = runTest {
         val repo = object : TaskRepository {
             val tasks = mutableMapOf(1L to task(), 2L to task().copy(id = 2, title = "Other"))
+            override fun observeTaskCount(done: Boolean?): kotlinx.coroutines.flow.Flow<Int> = error("Count not used in this fixture")
             override fun getAllTasks() = flowOf(tasks.values.toList())
             override fun getTasksByFilter(done: Boolean?, priority: List<Int>) = getAllTasks()
             override suspend fun getTaskById(id: Long) = tasks[id]
@@ -137,6 +138,7 @@ internal class Preferences : UserPreferencesRepository {
     }
 }
 internal class Tasks(var task: Task? = null) : TaskRepository {
+    override fun observeTaskCount(done: Boolean?): kotlinx.coroutines.flow.Flow<Int> = error("Count not used in this fixture")
     override fun getAllTasks() = flowOf(listOfNotNull(task))
     override fun getTasksByFilter(done: Boolean?, priority: List<Int>) = getAllTasks()
     override suspend fun getTaskById(id: Long) = task?.takeIf { it.id == id }

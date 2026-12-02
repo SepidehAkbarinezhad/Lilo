@@ -13,7 +13,7 @@ import com.sepideh.lilo.home.presentation.model.ReportDetail
 import com.sepideh.lilo.note.domain.repository.NoteRepository
 import com.sepideh.lilo.task.domain.repository.TaskRepository
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import com.sepideh.lilo.home.presentation.model.LiloFeature
 import com.sepideh.lilo.task.domain.usecase.TaskMutations
 import kotlinx.coroutines.launch
@@ -105,9 +105,16 @@ class HomeViewModel(
 
         _state.update { it.copy(failedFeatures = it.failedFeatures - feature) }
         val report: Flow<ReportDetail> = when (feature) {
-            LiloFeature.TASKS -> taskRepository.getAllTasks().map(::taskHomeReport)
-            LiloFeature.NOTES -> noteRepository.getAllNotes().map(::noteHomeReport)
-            LiloFeature.PASSWORDS -> passwordRepository.observePasswords().map(::passwordHomeReport)
+            LiloFeature.TASKS -> combine(
+                taskRepository.getAllTasks(), taskRepository.observeTaskCount(),
+                taskRepository.observeTaskCount(done = false), ::taskHomeReport,
+            )
+            LiloFeature.NOTES -> combine(
+                noteRepository.getAllNotes(), noteRepository.observeNoteCount(), ::noteHomeReport,
+            )
+            LiloFeature.PASSWORDS -> combine(
+                passwordRepository.observePasswords(), passwordRepository.observePasswordCount(), ::passwordHomeReport,
+            )
         }
         report.onEach { detail ->
                 _state.update { current ->

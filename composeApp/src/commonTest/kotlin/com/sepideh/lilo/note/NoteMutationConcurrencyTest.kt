@@ -17,6 +17,7 @@ class NoteMutationConcurrencyTest {
         val finishImport = CompletableDeferred<Unit>()
         val removed = mutableListOf<String>()
         val repository = object : NoteRepository {
+            override fun observeNoteCount(): kotlinx.coroutines.flow.Flow<Int> = error("Count not used in this fixture")
             override fun getAllNotes() = flowOf(listOfNotNull(row))
             override suspend fun getNoteById(id: Long) = row
             override suspend fun upsertNote(note: Note): Long { row = note; return -1 }
@@ -48,6 +49,7 @@ class NoteMutationConcurrencyTest {
         val returnFromDatabase = CompletableDeferred<Unit>()
         val removed = mutableListOf<String>()
         val repository = object : NoteRepository {
+            override fun observeNoteCount(): kotlinx.coroutines.flow.Flow<Int> = error("Count not used in this fixture")
             override fun getAllNotes() = flowOf(listOfNotNull(row))
             override suspend fun getNoteById(id: Long) = row
             override suspend fun upsertNote(note: Note): Long = error("Not used")

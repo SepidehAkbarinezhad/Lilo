@@ -7,6 +7,7 @@ import com.sepideh.lilo.task.data.mapper.toTaskList
 import com.sepideh.lilo.task.domain.model.Task
 import com.sepideh.lilo.task.domain.model.withTimestamps
 import com.sepideh.lilo.task.domain.repository.TaskRepository
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.map
 class TaskRepoImpl(
     private val taskDao: TaskDao
 ) : TaskRepository {
+    override fun observeTaskCount(done: Boolean?) = taskDao.observeTaskCount(done).distinctUntilChanged()
 
     override fun getAllTasks(): Flow<List<Task>> {
         return taskDao.getAllTasks()

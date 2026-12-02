@@ -26,6 +26,34 @@ import kotlin.test.*
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class HomeFailureTest {
+    @Test fun countUpdatesAndFailuresUseExistingHomeStateAndRetry() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val store = ViewModelStore()
+        try {
+            val updates = MutableStateFlow(Result.success(3))
+            val notes = TestNotes(flowOf(listOf(Note(id = 1, title = "Preview"))), updates.map { it.getOrThrow() })
+            val tasks = UnusedTasks()
+            val model = HomeViewModel(tasks, notes, TaskMutations(tasks, UnusedScheduler()), FakePasswords(), FakeCrypto())
+            store.put("home", model)
+            model.onAction(HomeAction.ObserveFeature(LiloFeature.NOTES))
+            runCurrent()
+            assertEquals(3, (model.state.value.reportDetails[LiloFeature.NOTES] as NoteReportDetail).totalCount)
+            updates.value = Result.success(5)
+            runCurrent()
+            val report = model.state.value.reportDetails[LiloFeature.NOTES] as NoteReportDetail
+            assertEquals(5, report.totalCount)
+            assertEquals("Preview", report.latestTitle)
+            updates.value = Result.failure(IllegalStateException("Count failed"))
+            runCurrent()
+            assertEquals(setOf(LiloFeature.NOTES), model.state.value.failedFeatures)
+            updates.value = Result.success(0)
+            model.onAction(HomeAction.RetryFeature(LiloFeature.NOTES))
+            runCurrent()
+            assertTrue(model.state.value.failedFeatures.isEmpty())
+            assertEquals(0, (model.state.value.reportDetails[LiloFeature.NOTES] as NoteReportDetail).totalCount)
+        } finally { store.clear(); Dispatchers.resetMain() }
+    }
+
     @Test fun failedReportCanRetryWithoutDuplicatingHealthySubscriptions() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val store = ViewModelStore()
@@ -133,6 +161,7 @@ class HomeFailureTest {
     }
     private class FakePasswords : PasswordRepository {
         var requests = 0
+        override fun observePasswordCount(): kotlinx.coroutines.flow.Flow<Int> = error("Count not used in this fixture")
         override fun observePasswords(): Flow<List<Password>> = error("Not used")
         override suspend fun unlockRequest(id: String): PasswordUnlockRequest {
             requests++
@@ -150,13 +179,18 @@ class HomeFailureTest {
         override suspend fun seal(plaintext: ByteArray, recordId: String): SealedPassword = error("Not used")
         override suspend fun open(record: SealedPassword, recordId: String): ByteArray = error("Not used")
     }
-    private class TestNotes(private val notes: Flow<List<Note>>) : NoteRepository {
+    private class TestNotes(
+        private val notes: Flow<List<Note>>,
+        private val counts: Flow<Int> = flowOf(1),
+    ) : NoteRepository {
+        override fun observeNoteCount(): Flow<Int> = counts
         override fun getAllNotes() = notes
         override suspend fun getNoteById(id: Long): Note? = error("Not used")
         override suspend fun upsertNote(note: Note): Long = error("Not used")
         override suspend fun deleteNote(id: Long): Unit = error("Not used")
     }
     private class UnusedTasks : TaskRepository {
+        override fun observeTaskCount(done: Boolean?): kotlinx.coroutines.flow.Flow<Int> = error("Count not used in this fixture")
         override fun getAllTasks(): Flow<List<Task>> = error("Not used")
         override fun getTasksByFilter(done: Boolean?, priority: List<Int>): Flow<List<Task>> = error("Not used")
         override suspend fun clearGroup(id: Long): Unit = error("Not used")

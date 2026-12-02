@@ -14,8 +14,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sepideh.lilo.app.navigation.AppRoutes
+import com.sepideh.lilo.backup.domain.model.BackupSection
 import com.sepideh.lilo.backup.presentation.components.BackupRestoreExpandableCard
+import com.sepideh.lilo.backup.presentation.components.BackupSelectionContent
 import com.sepideh.lilo.core.presentation.BaseHeader
+import com.sepideh.lilo.core.presentation.BaseRoot
 import com.sepideh.lilo.core.presentation.BaseScreen
 import com.sepideh.lilo.core.presentation.components.AppPreviews
 import com.sepideh.lilo.core.presentation.components.LiloPreviewWrapper
@@ -24,24 +29,28 @@ import lilo.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
-private enum class BackupCard { Create, Restore }
+internal enum class BackupCard { Create, Restore }
 
 @Composable
-fun BackupRestoreScreen(onBack: () -> Boolean) {
-    var expandedCard by remember { mutableStateOf<BackupCard?>(null) }
-    BackupRestoreContent(
-        expandedCard = expandedCard,
-        onToggleCard = { card -> expandedCard = card.takeUnless { it == expandedCard } },
-        onBack = onBack,
-    )
+fun BackupRestoreScreenRoot(
+    viewModel: BackupSelectionViewModel,
+    onNavigateTo: (AppRoutes) -> Unit,
+    onBack: () -> Boolean,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    BaseRoot(viewModel = viewModel, navigateTo = onNavigateTo, onBack = onBack, bodyContainer = {
+        BackupRestoreScreen(state = state, onAction = viewModel::onAction, onBack = onBack)
+    })
 }
 
 @Composable
-private fun BackupRestoreContent(
-    expandedCard: BackupCard?,
-    onToggleCard: (BackupCard) -> Unit,
+internal fun BackupRestoreScreen(
+    state: BackupSelectionState,
+    onAction: (BackupSelectionAction) -> Unit,
     onBack: () -> Boolean,
+    initialExpandedCard: BackupCard? = null,
 ) {
+    var expandedCard by remember { mutableStateOf(initialExpandedCard) }
     BaseScreen(
         header = {
             BaseHeader(title = Res.string.backup_restore_title, onBackPressed = onBack)
@@ -58,14 +67,16 @@ private fun BackupRestoreContent(
                 description = stringResource(Res.string.backup_create_description),
                 icon = vectorResource(Res.drawable.lilo_backup_create),
                 expanded = expandedCard == BackupCard.Create,
-                onToggle = { onToggleCard(BackupCard.Create) },
-            )
+                onToggle = { expandedCard = BackupCard.Create.takeUnless { it == expandedCard } },
+            ) {
+                BackupSelectionContent(state = state, onAction = onAction)
+            }
             BackupRestoreExpandableCard(
                 title = stringResource(Res.string.backup_restore_card_title),
                 description = stringResource(Res.string.backup_restore_description),
                 icon = vectorResource(Res.drawable.lilo_backup_restore_file),
                 expanded = expandedCard == BackupCard.Restore,
-                onToggle = { onToggleCard(BackupCard.Restore) },
+                onToggle = { expandedCard = BackupCard.Restore.takeUnless { it == expandedCard } },
             )
         }
     }
@@ -74,14 +85,15 @@ private fun BackupRestoreContent(
 @AppPreviews
 @Composable
 private fun BackupRestorePreview() {
-    LiloPreviewWrapper { BackupRestoreScreen(onBack = { true }) }
+    LiloPreviewWrapper { BackupRestoreScreen(state = BackupSelectionState(), onAction = {}, onBack = { true }) }
 }
 
 @AppPreviews
 @Composable
 private fun CreateBackupExpandedPreview() {
     LiloPreviewWrapper {
-        BackupRestoreContent(expandedCard = BackupCard.Create, onToggleCard = {}, onBack = { true })
+        BackupRestoreScreen(state = previewSelection(), onAction = {}, onBack = { true },
+            initialExpandedCard = BackupCard.Create)
     }
 }
 
@@ -89,7 +101,8 @@ private fun CreateBackupExpandedPreview() {
 @Composable
 private fun RestoreBackupExpandedPreview() {
     LiloPreviewWrapper {
-        BackupRestoreContent(expandedCard = BackupCard.Restore, onToggleCard = {}, onBack = { true })
+        BackupRestoreScreen(state = BackupSelectionState(), onAction = {}, onBack = { true },
+            initialExpandedCard = BackupCard.Restore)
     }
 }
 
@@ -97,6 +110,38 @@ private fun RestoreBackupExpandedPreview() {
 @Composable
 private fun LargeTextBackupRestorePreview() {
     LiloPreviewWrapper {
-        BackupRestoreContent(expandedCard = BackupCard.Create, onToggleCard = {}, onBack = { true })
+        BackupRestoreScreen(state = previewSelection(), onAction = {}, onBack = { true },
+            initialExpandedCard = BackupCard.Create)
+    }
+}
+
+// Sample counts are restricted to previews; production receives repository-backed ViewModel state.
+private fun previewSelection() = BackupSelectionState(mapOf(
+    BackupSection.Tasks to BackupSectionState(RecordCountState.Ready(12), selected = true),
+    BackupSection.Notes to BackupSectionState(RecordCountState.Ready(0)),
+    BackupSection.Passwords to BackupSectionState(RecordCountState.Ready(3)),
+))
+
+@AppPreviews
+@Composable
+private fun BackupSelectionPartialFailurePreview() {
+    LiloPreviewWrapper {
+        BackupRestoreScreen(
+            state = BackupSelectionState(mapOf(
+                BackupSection.Tasks to BackupSectionState(RecordCountState.Loading),
+                BackupSection.Notes to BackupSectionState(RecordCountState.Failed),
+                BackupSection.Passwords to BackupSectionState(RecordCountState.Ready(2), selected = true),
+            )), onAction = {}, onBack = { true }, initialExpandedCard = BackupCard.Create)
+    }
+}
+
+@AppPreviews
+@Composable
+private fun BackupSelectionEmptyPreview() {
+    LiloPreviewWrapper {
+        BackupRestoreScreen(
+            state = BackupSelectionState(BackupSection.entries.associateWith {
+                BackupSectionState(RecordCountState.Ready(0))
+            }), onAction = {}, onBack = { true }, initialExpandedCard = BackupCard.Create)
     }
 }

@@ -709,6 +709,7 @@ class PasswordViewModelTest {
         var validationFailure: Set<PasswordValidationError>? = null
         var beforeRead: suspend () -> Unit = {}
         var beforeSave: suspend () -> Unit = {}
+        override fun observePasswordCount(): kotlinx.coroutines.flow.Flow<Int> = error("Count not used in this fixture")
         override fun observePasswords(): Flow<List<Password>> = records.map { rows -> rows.map { it.copy(secret = "", notes = "") } }
         override suspend fun unlockRequest(id: String): PasswordUnlockRequest {
             require(records.value.any { it.id == id })

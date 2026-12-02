@@ -13,11 +13,13 @@ import androidx.compose.ui.unit.dp
 import com.sepideh.lilo.core.presentation.icons.LiloIcons
 import com.sepideh.lilo.ui.theme.*
 
-/** Small visual checkbox inside a full touch target; one accessible toggleable node. */
+/** Pass a null callback when a parent row owns the accessible toggle. */
 @Composable
-fun LiloCheckbox(checked: Boolean, enabled: Boolean, label: String, accent: Color, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier, checkedContainerColor: Color = accent.copy(alpha = .2f)) {
-    Box(modifier.size(LiloSize.TouchTarget).toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
-        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+fun LiloCheckbox(checked: Boolean, enabled: Boolean, label: String, accent: Color, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, checkedContainerColor: Color = accent.copy(alpha = .2f)) {
+    val toggle = if (onCheckedChange == null) Modifier else Modifier
+        .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
+        .semantics { contentDescription = label }
+    Box(modifier.size(LiloSize.TouchTarget).then(toggle), contentAlignment = Alignment.Center) {
         Surface(Modifier.size(26.dp), shape = MaterialTheme.shapes.extraSmall,
             color = if (checked) checkedContainerColor else Color.Transparent,
             border = if (checked) null else BorderStroke(1.4.dp, if (enabled) LiloExtendedTheme.colors.textSecondary else LiloExtendedTheme.colors.textDisabled)) {

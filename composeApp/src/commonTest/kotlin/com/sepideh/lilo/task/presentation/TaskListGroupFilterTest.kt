@@ -106,6 +106,7 @@ class TaskListGroupFilterTest {
             override suspend fun updateNotifications(enabled: Boolean) = Unit
         }))
         val repository = object : TaskRepository {
+            override fun observeTaskCount(done: Boolean?): kotlinx.coroutines.flow.Flow<Int> = error("Count not used in this fixture")
             override fun getAllTasks() = tasks
             override fun getTasksByFilter(done: Boolean?, priority: List<Int>) = tasks
             override suspend fun clearGroup(id: Long) = error("Unexpected write")

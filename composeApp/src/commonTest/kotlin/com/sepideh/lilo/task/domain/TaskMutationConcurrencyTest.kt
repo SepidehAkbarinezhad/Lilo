@@ -221,6 +221,7 @@ class TaskMutationConcurrencyTest {
 
     private class Repo(vararg tasks: Task) : TaskRepository {
         val rows = tasks.associateBy { requireNotNull(it.id) }.toMutableMap()
+        override fun observeTaskCount(done: Boolean?): kotlinx.coroutines.flow.Flow<Int> = error("Count not used in this fixture")
         override fun getAllTasks() = flowOf(rows.values.toList())
         override fun getTasksByFilter(done: Boolean?, priority: List<Int>) = getAllTasks()
         override suspend fun getTaskById(id: Long) = rows[id]

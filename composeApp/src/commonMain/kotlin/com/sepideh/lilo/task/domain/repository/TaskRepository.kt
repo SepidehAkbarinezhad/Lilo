@@ -4,6 +4,7 @@ import com.sepideh.lilo.task.domain.model.Task
 import kotlinx.coroutines.flow.Flow
 
 interface TaskRepository {
+    fun observeTaskCount(done: Boolean? = null): Flow<Int>
 
     fun getAllTasks(): Flow<List<Task>>
     fun getTasksByFilter(

@@ -262,6 +262,7 @@ class PasswordRepositoryTest {
         assertEquals(1, dao.rows.size)
     }
     private class MemoryDao : PasswordDao {
+        override fun observePasswordCount(): Flow<Int> = flowOf(rows.size)
         val rows = linkedMapOf<String, PasswordEntity>()
         var beforeRead: () -> Unit = {}
         var beforeSave: () -> Unit = {}

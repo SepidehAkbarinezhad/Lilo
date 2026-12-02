@@ -84,6 +84,7 @@ class NoteRulesTest {
   assertEquals(listOf("remove.jpg"),images.removed)
  }
  private class FakeRepo(var note:Note?=null,val fail:Boolean=false):NoteRepository {
+  override fun observeNoteCount(): kotlinx.coroutines.flow.Flow<Int> = error("Count not used in this fixture")
   override fun getAllNotes()=flowOf(listOfNotNull(note))
   override suspend fun getNoteById(id:Long)=note?.takeIf { it.id==id }
   override suspend fun upsertNote(note:Note):Long { check(!fail);this.note=note;return if(note.id==0L) 8 else -1 }

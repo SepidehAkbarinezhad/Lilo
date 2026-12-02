@@ -7,4 +7,13 @@
     <string name="backup_card_collapsed">بسته</string>
     <string name="backup_card_expand">باز کردن</string>
     <string name="backup_card_collapse">بستن</string>
+    <string name="backup_select_data">اطلاعات موردنظر برای پشتیبان‌گیری را انتخاب کن</string>
+    <string name="backup_count_loading">در حال دریافت تعداد…</string>
+    <string name="backup_count_error">دریافت تعداد انجام نشد</string>
+    <string name="backup_retry_count">تلاش دوباره برای %1$s</string>
+    <string name="backup_continue">ادامه</string>
+    <plurals name="backup_record_count">
+        <item quantity="one">%1$s مورد</item>
+        <item quantity="other">%1$s مورد</item>
+    </plurals>
 </resources>

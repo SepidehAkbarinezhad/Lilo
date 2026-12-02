@@ -150,6 +150,7 @@ class NoteGroupSheetTest {
             override suspend fun updateNotifications(enabled: Boolean) = Unit
         }))
         val repository = object : NoteRepository {
+            override fun observeNoteCount(): kotlinx.coroutines.flow.Flow<Int> = error("Count not used in this fixture")
             override fun getAllNotes() = flowOf(emptyList<Note>())
             override suspend fun getNoteById(id: Long) = Note(id = id, title = "Original", groupId = 7)
             override suspend fun upsertNote(note: Note): Long = error("Sheet must not save note")

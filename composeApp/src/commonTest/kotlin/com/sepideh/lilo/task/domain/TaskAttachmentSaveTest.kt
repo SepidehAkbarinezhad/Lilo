@@ -92,9 +92,10 @@ class TaskAttachmentSaveTest {
     }
     private class Scheduler(val cancel:Boolean=false) : ReminderScheduler {
         override suspend fun scheduleReminder(reminder:Reminder) {}
-        override suspend fun cancelReminder(taskId:Long) { if(cancel) throw CancellationException() }
+        override suspend fun cancelReminder(taskId:Long) { if(cancel) throw CancellationException("Reminder scheduling cancelled") }
     }
     private class Repo(var task:Task?=null,val fail:Boolean=false) : TaskRepository {
+        override fun observeTaskCount(done: Boolean?): kotlinx.coroutines.flow.Flow<Int> = error("Count not used in this fixture")
         override fun getAllTasks()=flowOf(listOfNotNull(task))
         override fun getTasksByFilter(done:Boolean?,priority:List<Int>)=getAllTasks()
         override suspend fun getTaskById(id:Long)=task?.takeIf { it.id==id }

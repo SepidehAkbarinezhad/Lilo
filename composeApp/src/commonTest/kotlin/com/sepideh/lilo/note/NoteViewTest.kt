@@ -290,6 +290,7 @@ class NoteViewTest {
         var beforeRead: suspend () -> Unit = {}
         var cancelledReads = 0
         var writes = 0
+        override fun observeNoteCount(): kotlinx.coroutines.flow.Flow<Int> = error("Count not used in this fixture")
         override fun getAllNotes() = flowOf(listOfNotNull(note))
         override suspend fun getNoteById(id: Long): Note? {
             try {
