@@ -1,9 +1,6 @@
 package com.sepideh.lilo.core.presentation.components
 
-import com.sepideh.lilo.ui.theme.*
-
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -43,7 +40,7 @@ fun FeatureConfirmationContent(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     confirmLabel: String = stringResource(Res.string.delete_action),
-    cancelLabel: String = stringResource(Res.string.cancel_button),
+    cancelLabel: String? = stringResource(Res.string.cancel_button),
     onCancel: () -> Unit = onDismiss,
     confirmEnabled: Boolean = true,
     cancelEnabled: Boolean = true,

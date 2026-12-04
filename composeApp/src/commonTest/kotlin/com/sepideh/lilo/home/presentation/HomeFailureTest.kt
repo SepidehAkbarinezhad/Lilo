@@ -13,6 +13,7 @@ import androidx.lifecycle.ViewModelStore
 import com.sepideh.lilo.app.navigation.AppRoutes
 import kotlinx.coroutines.launch
 import com.sepideh.lilo.note.domain.model.Note
+import com.sepideh.lilo.password.domain.repository.PasswordNoticeStore
 import com.sepideh.lilo.note.domain.repository.NoteRepository
 import com.sepideh.lilo.home.presentation.model.*
 import com.sepideh.lilo.task.domain.model.Task
@@ -33,7 +34,7 @@ class HomeFailureTest {
             val updates = MutableStateFlow(Result.success(3))
             val notes = TestNotes(flowOf(listOf(Note(id = 1, title = "Preview"))), updates.map { it.getOrThrow() })
             val tasks = UnusedTasks()
-            val model = HomeViewModel(tasks, notes, TaskMutations(tasks, UnusedScheduler()), FakePasswords(), FakeCrypto())
+            val model = HomeViewModel(tasks, notes, TaskMutations(tasks, UnusedScheduler()), FakePasswords(), FakeCrypto(), AcknowledgedNotice)
             store.put("home", model)
             model.onAction(HomeAction.ObserveFeature(LiloFeature.NOTES))
             runCurrent()
@@ -66,7 +67,7 @@ class HomeFailureTest {
                 kotlinx.coroutines.awaitCancellation()
             })
             val tasks = UnusedTasks()
-            val model = HomeViewModel(tasks, notes, TaskMutations(tasks, UnusedScheduler()), FakePasswords(), FakeCrypto())
+            val model = HomeViewModel(tasks, notes, TaskMutations(tasks, UnusedScheduler()), FakePasswords(), FakeCrypto(), AcknowledgedNotice)
             store.put("home", model)
             model.onAction(HomeAction.ObserveFeature(LiloFeature.NOTES))
             runCurrent()
@@ -83,8 +84,8 @@ class HomeFailureTest {
     }
     @Test fun homeAuthenticatesExactPasswordBeforeNavigatingWithoutDecrypting() = runTest {
         withPasswordModel { model, repository, crypto, routes ->
-            model.onAction(HomeAction.OpenPassword("one"))
-            model.onAction(HomeAction.OpenPassword("another"))
+            model.onAction(HomeAction.OpenFeature(AppRoutes.Passwords.Detail("one")))
+            model.onAction(HomeAction.OpenFeature(AppRoutes.Passwords.Detail("another")))
             runCurrent()
             assertEquals(1, repository.requests)
             assertEquals("one", model.state.value.passwordRequest?.id)
@@ -101,7 +102,7 @@ class HomeFailureTest {
 
     @Test fun cancelledHomeAuthenticationStaysOnHomeAndCanRetry() = runTest {
         withPasswordModel { model, _, crypto, routes ->
-            model.onAction(HomeAction.OpenPassword("one"))
+            model.onAction(HomeAction.OpenFeature(AppRoutes.Passwords.Detail("one")))
             runCurrent()
             model.passwordAuthenticated(UnlockResult.CANCELLED)
             runCurrent()
@@ -109,7 +110,7 @@ class HomeFailureTest {
             assertNull(model.state.value.openingPasswordId)
             assertNull(model.state.value.passwordAuthError)
             assertFalse(crypto.unlocked)
-            model.onAction(HomeAction.OpenPassword("one"))
+            model.onAction(HomeAction.OpenFeature(AppRoutes.Passwords.Detail("one")))
             runCurrent()
             assertNotNull(model.state.value.passwordRequest)
         }
@@ -117,7 +118,7 @@ class HomeFailureTest {
 
     @Test fun wrongRecordSessionCannotOpenPasswordFromHome() = runTest {
         withPasswordModel { model, _, crypto, routes ->
-            model.onAction(HomeAction.OpenPassword("one"))
+            model.onAction(HomeAction.OpenFeature(AppRoutes.Passwords.Detail("one")))
             runCurrent()
             crypto.unlock("another")
             model.passwordAuthenticated(UnlockResult.SUCCESS)
@@ -130,12 +131,12 @@ class HomeFailureTest {
 
     @Test fun deletedPasswordNeverStartsAuthenticationAndResetIgnoresLateResult() = runTest {
         withPasswordModel { model, _, crypto, routes ->
-            model.onAction(HomeAction.OpenPassword("deleted"))
+            model.onAction(HomeAction.OpenFeature(AppRoutes.Passwords.Detail("deleted")))
             runCurrent()
             assertTrue(model.state.value.passwordOpenFailed)
             assertNull(model.state.value.passwordRequest)
             assertNull(model.state.value.openingPasswordId)
-            model.onAction(HomeAction.OpenPassword("one"))
+            model.onAction(HomeAction.OpenFeature(AppRoutes.Passwords.Detail("one")))
             runCurrent()
             model.onResetState()
             model.passwordAuthenticated(UnlockResult.SUCCESS)
@@ -152,13 +153,18 @@ class HomeFailureTest {
             val repository = FakePasswords()
             val crypto = FakeCrypto()
             val tasks = UnusedTasks()
-            val model = HomeViewModel(tasks, TestNotes(emptyFlow()), TaskMutations(tasks, UnusedScheduler()), repository, crypto)
+            val model = HomeViewModel(tasks, TestNotes(emptyFlow()), TaskMutations(tasks, UnusedScheduler()), repository, crypto, AcknowledgedNotice)
             store.put("home", model)
             val routes = mutableListOf<AppRoutes?>()
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.baseOneTimeEvents.collect { routes += it.route } }
             block(model, repository, crypto, routes)
         } finally { store.clear(); Dispatchers.resetMain() }
     }
+    private object AcknowledgedNotice : PasswordNoticeStore {
+        override suspend fun isPasswordNoticeAcknowledged() = true
+        override suspend fun acknowledgePasswordNotice() = error("Already acknowledged")
+    }
+
     private class FakePasswords : PasswordRepository {
         var requests = 0
         override fun observePasswordCount(): kotlinx.coroutines.flow.Flow<Int> = error("Count not used in this fixture")

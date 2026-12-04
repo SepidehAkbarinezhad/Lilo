@@ -15,7 +15,7 @@ import com.sepideh.lilo.ui.theme.LiloExtendedTheme
 fun DialogActions(
     accent: Color,
     confirmLabel: String,
-    cancelLabel: String,
+    cancelLabel: String?,
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
@@ -30,9 +30,11 @@ fun DialogActions(
                 contentColor = LiloExtendedTheme.colors.onAccent)) {
             AppText(text = confirmLabel, textType = TextType.Action)
         }
-        TextButton(onClick = onCancel, enabled = cancelEnabled,
-            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)) {
-            AppText(text = cancelLabel, textType = TextType.Action)
+        if (cancelLabel != null) {
+            TextButton(onClick = onCancel, enabled = cancelEnabled,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)) {
+                AppText(text = cancelLabel, textType = TextType.Action)
+            }
         }
     }
 }

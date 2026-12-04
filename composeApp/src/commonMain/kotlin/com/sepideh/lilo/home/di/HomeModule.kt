@@ -11,7 +11,8 @@ val homeModule = module {
             noteRepository = get(),
             taskMutations = get(),
             passwordRepository = get(),
-            crypto = get()
+            crypto = get(),
+            passwordNoticeStore = get(),
         )
     }
 }

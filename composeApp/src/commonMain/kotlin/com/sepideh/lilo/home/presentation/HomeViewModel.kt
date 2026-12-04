@@ -11,6 +11,7 @@ import com.sepideh.lilo.core.presentation.BaseAction
 import com.sepideh.lilo.core.presentation.BaseViewModel
 import com.sepideh.lilo.home.presentation.model.ReportDetail
 import com.sepideh.lilo.note.domain.repository.NoteRepository
+import com.sepideh.lilo.password.domain.repository.PasswordNoticeStore
 import com.sepideh.lilo.task.domain.repository.TaskRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -30,7 +31,8 @@ class HomeViewModel(
     private val noteRepository: NoteRepository,
     private val taskMutations: TaskMutations,
     private val passwordRepository: PasswordRepository,
-    private val crypto: VaultCrypto
+    private val crypto: VaultCrypto,
+    private val passwordNoticeStore: PasswordNoticeStore,
 ) : BaseViewModel() {
 
     private val _state = MutableStateFlow(HomeState())
@@ -39,24 +41,72 @@ class HomeViewModel(
 
 
     private var passwordOpening: Job? = null
+    private var passwordNoticeJob: Job? = null
 
     override fun onResetState() {
+        passwordNoticeJob?.cancel()
         passwordOpening?.cancel()
         if (_state.value.openingPasswordId != null) crypto.lock()
-        _state.update { it.copy(openingPasswordId = null, passwordRequest = null,
+        _state.update { it.copy(pendingPasswordDestination = null, openingPasswordId = null, passwordRequest = null,
             passwordAuthError = null, passwordOpenFailed = false) }
     }
 
     override fun onAction(action: BaseAction) {
+        // A slow notice check must not enqueue a second route while Home is leaving.
+        if (action is BaseAction.OnNavigateTo) passwordNoticeJob?.cancel()
         super.onAction(action)
         if (action !is HomeAction) return
 
         when (action) {
-            is HomeAction.OpenPassword -> openPassword(action.id)
+            is HomeAction.OpenFeature -> openFeature(action.destination)
+            HomeAction.AcknowledgePasswordNotice -> acknowledgePasswordNotice()
             is HomeAction.CompleteTask -> completeTask(action.id)
             is HomeAction.ObserveFeature -> observeFeature(action.feature)
             is HomeAction.RetryFeature -> if (action.feature in _state.value.failedFeatures) observeFeature(action.feature)
         }
+    }
+
+    private fun openFeature(destination: AppRoutes) {
+        if (destination != AppRoutes.Passwords.List && destination !is AppRoutes.Passwords.Detail) {
+            onAction(BaseAction.OnNavigateTo(destination))
+            return
+        }
+        if (passwordNoticeJob?.isActive == true || state.value.pendingPasswordDestination != null ||
+            state.value.openingPasswordId != null) return
+
+        passwordNoticeJob = viewModelScope.launch {
+            val acknowledged = try {
+                passwordNoticeStore.isPasswordNoticeAcknowledged()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+            if (acknowledged) continueToPasswords(destination)
+            else _state.update { it.copy(pendingPasswordDestination = destination) }
+        }
+    }
+
+    private fun acknowledgePasswordNotice() {
+        val destination = state.value.pendingPasswordDestination ?: return
+        if (passwordNoticeJob?.isActive == true) return
+        passwordNoticeJob = viewModelScope.launch {
+            try {
+                passwordNoticeStore.acknowledgePasswordNotice()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                return@launch
+            }
+            _state.update { it.copy(pendingPasswordDestination = null) }
+            continueToPasswords(destination)
+        }
+    }
+
+    private fun continueToPasswords(destination: AppRoutes) {
+        val recordId = (destination as? AppRoutes.Passwords.Detail)?.passwordId
+        if (recordId != null) openPassword(recordId)
+        else super.onAction(BaseAction.OnNavigateTo(destination))
     }
 
     private fun openPassword(id: String) {

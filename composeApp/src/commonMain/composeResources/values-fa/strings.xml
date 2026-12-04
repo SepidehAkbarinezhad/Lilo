@@ -120,6 +120,9 @@
     <string name="password_home_private">گذرواژه‌های شما پنهان و رمزگذاری‌شده ذخیره می‌شوند</string>
     <string name="password_feature_subTitle">گذرواژه‌های خصوصی</string>
     <string name="password_key_unavailable">کلید رمزگذاری در این دستگاه دیگر در دسترس نیست. گذرواژه‌های ذخیره‌شده قابل باز کردن نیستند.</string>
+    <string name="password_screen_lock_notice_title">قفل صفحه را فعال نگه دارید</string>
+    <string name="password_screen_lock_notice_message">لیلو برای محافظت از گذرواژه‌های ذخیره‌شده از قفل صفحهٔ دستگاه شما استفاده می‌کند. اگر قفل صفحه را کاملاً غیرفعال کنید، ممکن است برای همیشه دسترسی به این گذرواژه‌ها را از دست بدهید، حتی اگر قفل صفحه را دوباره فعال کنید.</string>
+    <string name="password_screen_lock_notice_acknowledge">متوجه شدم</string>
     <string name="home_report_error">پیش‌نمایش بارگیری نشد.</string>
     <string name="password_saved_entry">گذرواژه ذخیره‌شده</string>
     <string name="password_service">سرویس</string>

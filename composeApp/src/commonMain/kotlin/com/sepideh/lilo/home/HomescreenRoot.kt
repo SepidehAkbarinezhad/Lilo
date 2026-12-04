@@ -29,6 +29,7 @@ import com.sepideh.lilo.app.navigation.detailRoute
 import com.sepideh.lilo.core.presentation.components.AppText
 import lilo.composeapp.generated.resources.*
 import com.sepideh.lilo.password.presentation.rememberPasswordUnlocker
+import com.sepideh.lilo.password.presentation.components.PasswordSecurityNoticeDialog
 import com.sepideh.lilo.password.domain.crypto.UnlockResult
 
 @Composable
@@ -49,7 +50,12 @@ fun HomescreenRoot(
                 state = state,
                 onAction = viewModel::onAction,
             )
-        }
+        },
+        dialogContent = {
+            if (state.pendingPasswordDestination != null) {
+                PasswordSecurityNoticeDialog { viewModel.onAction(HomeAction.AcknowledgePasswordNotice) }
+            }
+        },
     )
 }
 
@@ -85,20 +91,10 @@ fun HomeScreenContent(
 
                 FeatureCardShell(
                     feature = feature,
-                    onAddClick = {
-                        onAction(
-                            BaseAction.OnNavigateTo(feature.routeForAdding(itemId = null))
-                        )
-                    },
-                    onCardClick = {  onAction(
-                        BaseAction.OnNavigateTo(feature.routeForList())
-                    ) },
+                    onAddClick = { onAction(HomeAction.OpenFeature(feature.routeForAdding(itemId = null))) },
+                    onCardClick = { onAction(HomeAction.OpenFeature(feature.routeForList())) },
                     onLatestClick = state.reportDetails[feature]?.detailRoute()?.let { route ->
-                        {
-                            if (route is AppRoutes.Passwords.Detail && route.passwordId != null)
-                                onAction(HomeAction.OpenPassword(route.passwordId))
-                            else onAction(BaseAction.OnNavigateTo(route))
-                        }
+                        { onAction(HomeAction.OpenFeature(route)) }
                     },
                     onCompleteTask = { onAction(HomeAction.CompleteTask(it)) },
                     completingTaskIds = state.completingTaskIds,

@@ -120,6 +120,9 @@
     <string name="password_home_private">Saved securely. Reveal a password when you need it.</string>
     <string name="password_feature_subTitle">Private passwords</string>
     <string name="password_key_unavailable">The encryption key is no longer available on this device. Existing passwords cannot be unlocked.</string>
+    <string name="password_screen_lock_notice_title">Keep your screen lock on</string>
+    <string name="password_screen_lock_notice_message">Lilo uses your device’s screen lock to protect your saved passwords. If you turn the screen lock off completely, you may permanently lose access to those passwords, even if you turn it back on.</string>
+    <string name="password_screen_lock_notice_acknowledge">Got it</string>
     <string name="home_report_error">Could not load this preview.</string>
     <string name="password_saved_entry">Saved password</string>
     <string name="password_service">Service</string>
