@@ -1,5 +1,6 @@
 package com.sepideh.lilo.password.di
 
+import com.sepideh.lilo.password.data.local.PASSWORD_MIGRATION_1_2
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.sepideh.lilo.password.data.IosVaultCrypto
@@ -16,5 +17,6 @@ actual fun passwordPlatformModule() = module {
     single<PasswordClipboard> { IosPasswordClipboard() }
     single<VaultCrypto> { IosVaultCrypto() }
     single { Room.databaseBuilder<PasswordDatabase>(name = passwordDirectory() + "/passwords.db", factory = { PasswordDbConstructor.initialize() })
+        .addMigrations(PASSWORD_MIGRATION_1_2)
         .addCallback(com.sepideh.lilo.password.data.local.PasswordDefaultsCallback).setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(Dispatchers.Default).build() }
 }

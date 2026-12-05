@@ -1,6 +1,7 @@
 package com.sepideh.lilo.password.data
 
 import com.sepideh.lilo.password.domain.crypto.PasswordEncryptionFormat
+import com.sepideh.lilo.password.domain.crypto.VaultKeyUnavailableException
 import com.sepideh.lilo.password.domain.crypto.SealedPassword
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
@@ -24,10 +25,12 @@ internal object AndroidPasswordCipher {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"))
         cipher.updateAAD(aad)
-        return SealedPassword(PasswordEncryptionFormat.ANDROID_AES_GCM_RSA_OAEP, cipher.iv, cipher.doFinal(plaintext), wrappedKey)
+        return SealedPassword(PasswordEncryptionFormat.ANDROID_AES_GCM_RSA_OAEP, cipher.iv, cipher.doFinal(plaintext), wrappedKey,
+            wrappingKeyId = PasswordWrappingKeyId.ANDROID_RSA_V1)
     }
     fun validateRecord(record: SealedPassword) {
         require(record.format == PasswordEncryptionFormat.ANDROID_AES_GCM_RSA_OAEP) { "Unsupported password format" }
+        if (record.wrappingKeyId != PasswordWrappingKeyId.ANDROID_RSA_V1) throw VaultKeyUnavailableException()
         require(record.wrappedKey.size == 256 && record.nonce.size == 12 && record.ciphertext.size >= 16) {
             "Malformed password envelope"
         }

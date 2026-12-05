@@ -26,7 +26,7 @@ import javax.crypto.Cipher
 
 class AndroidVaultCrypto(private val context: Context) : SessionVaultCrypto() {
     data class UnlockOperation(val cipher: Cipher, val input: ByteArray, val recordId: String)
-    private val alias = "lilo.passwords.reader.rsa.v1"
+    private val alias = PasswordWrappingKeyId.ANDROID_RSA_V1
     private val directory = passwordDirectory(context)
     private val publicFile = AtomicFile(File(directory, "reader-public.der"))
     private val writes = Mutex()
@@ -67,8 +67,9 @@ class AndroidVaultCrypto(private val context: Context) : SessionVaultCrypto() {
    // Keys created on Android 11+ use per-operation authentication.(duration = 0)
    // Since OS upgrades preserve the existing key policy, check KeyInfo
    // instead of assuming the policy from the current Android version.
-    fun usesTimedAuthentication(): Boolean {
-        val key = keystore.getKey(alias, null) as? PrivateKey ?: throw VaultKeyUnavailableException()
+    fun usesTimedAuthentication(wrappingKeyId: String): Boolean {
+        if (wrappingKeyId != alias) throw VaultKeyUnavailableException()
+        val key = keystore.getKey(wrappingKeyId, null) as? PrivateKey ?: throw VaultKeyUnavailableException()
         val info = KeyFactory.getInstance(key.algorithm, "AndroidKeyStore").getKeySpec(key, KeyInfo::class.java)
         check(info.isUserAuthenticationRequired)
         // Positive duration indicates time-based authentication.
@@ -81,9 +82,9 @@ class AndroidVaultCrypto(private val context: Context) : SessionVaultCrypto() {
         AndroidPasswordCipher.validateRecord(request.sealed)
         requireScreenLock()
         val store = keystore
-        if (!store.containsAlias(alias)) throw VaultKeyUnavailableException()
+        val key = store.getKey(request.sealed.wrappingKeyId, null) as? PrivateKey ?: throw VaultKeyUnavailableException()
         val cipher = Cipher.getInstance("RSA/ECB/OAEPPadding")
-        cipher.init(Cipher.DECRYPT_MODE, store.getKey(alias, null) as PrivateKey, AndroidPasswordCipher.oaep)
+        cipher.init(Cipher.DECRYPT_MODE, key, AndroidPasswordCipher.oaep)
         return UnlockOperation(cipher, request.sealed.wrappedKey.copyOf(), request.id)
     }
 

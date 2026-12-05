@@ -11,7 +11,7 @@ import platform.Security.*
 
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 internal object IosRecordKeys {
-    private fun tag() = "com.sepideh.lilo.passwords.reader.rsa.v1".encodeToByteArray().asData()
+    private fun tag() = PasswordWrappingKeyId.IOS_RSA_V1.encodeToByteArray().asData()
     fun query(): Map<Any?, Any?> = mapOf(cfObject(kSecClass) to cfObject(kSecClassKey),
         cfObject(kSecAttrApplicationTag) to tag(), cfObject(kSecAttrKeyType) to cfObject(kSecAttrKeyTypeRSA))
 

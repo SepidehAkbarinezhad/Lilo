@@ -85,7 +85,7 @@ actual fun rememberPasswordUnlocker(onResult: (UnlockResult) -> Unit): (Password
             // or when an existing key has a time-based policy.(a android 10 saved password , updated to higher version)
             val useCredentialConfirmation =
                 Build.VERSION.SDK_INT < 30 ||
-                    crypto.usesTimedAuthentication()
+                    crypto.usesTimedAuthentication(request.sealed.wrappingKeyId)
 
             if (useCredentialConfirmation) {
                 val intent = keyguard.createConfirmDeviceCredentialIntent(title, reason)

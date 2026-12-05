@@ -1,6 +1,7 @@
 package com.sepideh.lilo.password.data
 
 import com.sepideh.lilo.password.domain.crypto.PasswordEncryptionFormat
+import com.sepideh.lilo.password.domain.crypto.VaultKeyUnavailableException
 import com.sepideh.lilo.password.domain.crypto.SealedPassword
 import kotlinx.cinterop.*
 import kotlinx.coroutines.*
@@ -16,10 +17,12 @@ internal object IosPasswordCipher {
         require(wrappedKey.size == 256)
         val iv = randomBytes(16)
         val cipher = aes(kCCEncrypt, key, iv, plaintext)
-        SealedPassword(PasswordEncryptionFormat.IOS_AES_CBC_HMAC_RSA_OAEP, iv, cipher + mac(key, aad + iv + cipher), wrappedKey)
+        SealedPassword(PasswordEncryptionFormat.IOS_AES_CBC_HMAC_RSA_OAEP, iv, cipher + mac(key, aad + iv + cipher), wrappedKey,
+            wrappingKeyId = PasswordWrappingKeyId.IOS_RSA_V1)
     }
     fun validateRecord(record: SealedPassword) {
         require(record.format == PasswordEncryptionFormat.IOS_AES_CBC_HMAC_RSA_OAEP) { "Unsupported password format" }
+        if (record.wrappingKeyId != PasswordWrappingKeyId.IOS_RSA_V1) throw VaultKeyUnavailableException()
         require(record.wrappedKey.size == 256 && record.nonce.size == 16 &&
             record.ciphertext.size >= 48 && (record.ciphertext.size - 32) % 16 == 0) {
             "Malformed password envelope"

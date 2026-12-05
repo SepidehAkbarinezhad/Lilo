@@ -24,6 +24,7 @@ data class PasswordEntity(
     @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
     @ColumnInfo(defaultValue = "NULL") val serviceId: String? = null,
     @ColumnInfo(defaultValue = "''") val notes: String = "",
+    @ColumnInfo(defaultValue = "''") val wrappingKeyId: String = "",
 )
 
 data class PasswordMetadata(
@@ -48,7 +49,7 @@ interface PasswordDao {
     @Query("DELETE FROM passwords WHERE id = :id") suspend fun delete(id: String)
 }
 
-@Database(entities = [PasswordEntity::class, PasswordServiceEntity::class], version = 1, exportSchema = true)
+@Database(entities = [PasswordEntity::class, PasswordServiceEntity::class], version = 2, exportSchema = true)
 @ConstructedBy(PasswordDbConstructor::class)
 abstract class PasswordDatabase : RoomDatabase() { abstract fun passwords(): PasswordDao; abstract fun services(): PasswordServiceDao }
 // Room/KSP generates the actuals; the IDE inspection cannot see ungenerated targets.

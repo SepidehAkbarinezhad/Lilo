@@ -69,7 +69,7 @@ class PasswordRepositoryImpl(private val dao: PasswordDao, private val crypto: V
         if (crypto.session.value != session) throw VaultLockedException()
         dao.saveWithService(PasswordEntity(saved.id, sealed.format, sealed.nonce, sealed.ciphertext, sealed.wrappedKey,
             saved.title, saved.username, saved.website, saved.createdAt, saved.updatedAt, saved.serviceId,
-            saved.notes))
+            saved.notes, wrappingKeyId = sealed.wrappingKeyId))
         return saved
     }
 
@@ -77,5 +77,5 @@ class PasswordRepositoryImpl(private val dao: PasswordDao, private val crypto: V
     private fun decodeAndWipe(bytes: ByteArray): String =
         try { bytes.decodeToString(throwOnInvalidSequence = true) } finally { bytes.fill(0) }
 
-    private fun PasswordEntity.sealed() = SealedPassword(format, nonce, ciphertext, wrappedKey)
+    private fun PasswordEntity.sealed() = SealedPassword(format, nonce, ciphertext, wrappedKey, wrappingKeyId)
 }
