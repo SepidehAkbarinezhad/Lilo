@@ -9,7 +9,7 @@ import com.sepideh.lilo.settings.domain.usecase.LanguageProvider
 import com.sepideh.lilo.settings.domain.usecase.UserPreferencesManager
 import com.sepideh.lilo.task.domain.TaskGroup
 import com.sepideh.lilo.task.domain.model.Task
-import com.sepideh.lilo.task.domain.reminder.Reminder
+import com.sepideh.lilo.task.domain.model.Reminder
 import com.sepideh.lilo.task.domain.reminder.ReminderScheduler
 import com.sepideh.lilo.task.domain.repository.TaskGroupRepository
 import com.sepideh.lilo.task.domain.repository.TaskRepository

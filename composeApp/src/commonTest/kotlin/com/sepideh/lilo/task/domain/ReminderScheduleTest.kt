@@ -1,5 +1,8 @@
 package com.sepideh.lilo.task.domain
 
+import com.sepideh.lilo.task.domain.model.RepeatRule
+import com.sepideh.lilo.task.domain.model.Reminder
+
 import com.sepideh.lilo.task.domain.reminder.*
 import kotlin.test.*
 import kotlin.time.Instant

@@ -1,4 +1,4 @@
-package com.sepideh.lilo.task.domain.reminder
+package com.sepideh.lilo.task.domain.model
 
 enum class RepeatRule(val intervalDays: Int) {
     NONE(0), DAILY(1), WEEKLY(7), MONTHLY(0);

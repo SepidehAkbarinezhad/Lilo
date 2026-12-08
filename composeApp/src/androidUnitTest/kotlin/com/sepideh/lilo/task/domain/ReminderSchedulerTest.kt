@@ -1,8 +1,8 @@
 package com.sepideh.lilo.task.domain
 
-import com.sepideh.lilo.task.domain.reminder.Reminder
+import com.sepideh.lilo.task.domain.model.Reminder
 import com.sepideh.lilo.task.domain.reminder.ReminderScheduler
-import com.sepideh.lilo.task.domain.reminder.RepeatRule
+import com.sepideh.lilo.task.domain.model.RepeatRule
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import java.io.ByteArrayOutputStream

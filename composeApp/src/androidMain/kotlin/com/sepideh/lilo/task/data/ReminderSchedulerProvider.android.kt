@@ -7,13 +7,14 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationManagerCompat
-import com.sepideh.lilo.task.domain.reminder.Reminder
+import com.sepideh.lilo.task.domain.model.Reminder
 import com.sepideh.lilo.task.domain.reminder.ReminderScheduler
 import com.sepideh.lilo.task.domain.reminder.nextOccurrence
 import kotlin.time.Clock
 
 class ReminderSchedulerProvider(private val context: Context) : ReminderScheduler {
     override val supportsMonthlyReminders: Boolean = true
+    override val requiresFullSynchronization: Boolean = false
 
     private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 

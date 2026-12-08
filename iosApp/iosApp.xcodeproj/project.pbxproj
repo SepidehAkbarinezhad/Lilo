@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		60D836BB4904488A89A6CE01 /* lilo_reminder_long.wav in Resources */ = {isa = PBXBuildFile; fileRef = 60D836BB4904488A89A6CE02 /* lilo_reminder_long.wav */; };
 		DA6E519FBAF64C529E2D9420 /* lilo_reminder.wav in Resources */ = {isa = PBXBuildFile; fileRef = DA6E519FBAF64C529E2D9421 /* lilo_reminder.wav */; };
 		058557BB273AAA24004C7B11 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 058557BA273AAA24004C7B11 /* Assets.xcassets */; };
 		058557D9273AAEEB004C7B11 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 058557D8273AAEEB004C7B11 /* Preview Assets.xcassets */; };
@@ -21,6 +22,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		60D836BB4904488A89A6CE02 /* lilo_reminder_long.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = lilo_reminder_long.wav; sourceTree = "<group>"; };
 		DA6E519FBAF64C529E2D9421 /* lilo_reminder.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = lilo_reminder.wav; sourceTree = "<group>"; };
 		058557BA273AAA24004C7B11 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		058557D8273AAEEB004C7B11 /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
@@ -85,6 +87,7 @@
 			isa = PBXGroup;
 			children = (
 				DA6E519FBAF64C529E2D9421 /* lilo_reminder.wav */,
+				60D836BB4904488A89A6CE02 /* lilo_reminder_long.wav */,
 				536BB1E22F3E32C900C7B491 /* AppDelegate.swift */,
 				058557BA273AAA24004C7B11 /* Assets.xcassets */,
 				7555FF82242A565900829871 /* ContentView.swift */,
@@ -175,6 +178,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				DA6E519FBAF64C529E2D9420 /* lilo_reminder.wav in Resources */,
+				60D836BB4904488A89A6CE01 /* lilo_reminder_long.wav in Resources */,
 				5311998D2DD379B50035E968 /* Launch Screen.storyboard in Resources */,
 				535D8B492F3E10B20040A319 /* GoogleService-Info.plist in Resources */,
 				058557D9273AAEEB004C7B11 /* Preview Assets.xcassets in Resources */,

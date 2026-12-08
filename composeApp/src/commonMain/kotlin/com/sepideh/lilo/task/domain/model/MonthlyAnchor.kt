@@ -1,4 +1,4 @@
-package com.sepideh.lilo.task.domain.reminder
+package com.sepideh.lilo.task.domain.model
 
 import kotlinx.datetime.LocalDateTime
 

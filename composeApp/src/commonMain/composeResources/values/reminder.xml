@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="reminder_sound_label">Reminder sound</string>
+    <string name="reminder_sound_short">Short</string>
+    <string name="reminder_sound_long">Long</string>
     <string name="repeat_label">Repeat</string>
     <string name="repeat_once">Once</string>
     <string name="repeat_daily">Daily</string>

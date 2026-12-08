@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="reminder_sound_label">صدای یادآوری</string>
+    <string name="reminder_sound_short">کوتاه</string>
+    <string name="reminder_sound_long">طولانی</string>
     <string name="repeat_label">تکرار</string>
     <string name="repeat_once">یک‌بار</string>
     <string name="repeat_daily">روزانه</string>

@@ -1,6 +1,9 @@
 package com.sepideh.lilo.task.presentation.detail
 
 import com.sepideh.lilo.core.presentation.BaseAction
+import com.sepideh.lilo.task.domain.model.MonthlyAnchor
+import com.sepideh.lilo.task.domain.model.ReminderSoundType
+import com.sepideh.lilo.task.domain.model.RepeatRule
 import com.sepideh.lilo.task.presentation.TaskGroupUi
 import org.jetbrains.compose.resources.StringResource
 
@@ -14,7 +17,13 @@ sealed interface TaskDetailAction : BaseAction {
     data object OnCloseManageGroups : TaskDetailAction
     data object OnConfirmGroup : TaskDetailAction
     data object OnDismissReminder : TaskDetailAction
-    data class OnReminderConfirmed(val at: Long, val repeat: com.sepideh.lilo.task.domain.reminder.RepeatRule, val zoneId: String, val monthlyAnchor: com.sepideh.lilo.task.domain.reminder.MonthlyAnchor? = null) : TaskDetailAction
+    data class OnReminderConfirmed(
+        val at: Long,
+        val repeat: RepeatRule,
+        val zoneId: String,
+        val monthlyAnchor: MonthlyAnchor? = null,
+        val reminderSoundType: ReminderSoundType = ReminderSoundType.SHORT,
+    ) : TaskDetailAction
     data class OnImagesSelected(val sources: List<com.sepideh.lilo.core.domain.images.ImageSource>) : TaskDetailAction
     data class OnRemoveImage(val image: com.sepideh.lilo.core.presentation.images.AttachmentPreview) : TaskDetailAction
     data object OnClearImages : TaskDetailAction

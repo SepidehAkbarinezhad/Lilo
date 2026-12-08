@@ -6,7 +6,7 @@ import com.sepideh.lilo.note.domain.model.Note
 import com.sepideh.lilo.note.domain.repository.NoteRepository
 import com.sepideh.lilo.note.domain.usecase.NoteMutations
 import com.sepideh.lilo.task.domain.model.Task
-import com.sepideh.lilo.task.domain.reminder.Reminder
+import com.sepideh.lilo.task.domain.model.Reminder
 import com.sepideh.lilo.task.domain.reminder.ReminderScheduler
 import com.sepideh.lilo.task.domain.repository.TaskRepository
 import com.sepideh.lilo.task.domain.usecase.TaskMutations

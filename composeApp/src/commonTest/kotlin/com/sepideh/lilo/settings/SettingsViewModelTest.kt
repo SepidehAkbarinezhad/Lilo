@@ -6,7 +6,7 @@ import com.sepideh.lilo.settings.domain.model.UserPreferences
 import com.sepideh.lilo.settings.domain.repo.UserPreferencesRepository
 import com.sepideh.lilo.settings.domain.usecase.*
 import com.sepideh.lilo.settings.presentation.*
-import com.sepideh.lilo.task.domain.reminder.Reminder
+import com.sepideh.lilo.task.domain.model.Reminder
 import com.sepideh.lilo.task.domain.reminder.ReminderScheduler
 import com.sepideh.lilo.task.domain.usecase.TaskMutations
 import kotlinx.coroutines.CompletableDeferred

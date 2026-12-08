@@ -1,9 +1,10 @@
 package com.sepideh.lilo.task.data
 
-import com.sepideh.lilo.task.domain.reminder.Reminder
+import com.sepideh.lilo.task.domain.model.Reminder
+import com.sepideh.lilo.task.domain.model.ReminderSoundType
 import com.sepideh.lilo.task.presentation.reminder.TASK_NOTIFICATION_CATEGORY
 import com.sepideh.lilo.task.domain.reminder.ReminderScheduler
-import com.sepideh.lilo.task.domain.reminder.RepeatRule
+import com.sepideh.lilo.task.domain.model.RepeatRule
 import com.sepideh.lilo.task.domain.reminder.nextOccurrence
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.flow.first
@@ -26,7 +27,7 @@ class ReminderSchedulerProvider(
     }
 
     override suspend fun scheduleReminder(reminder: Reminder) {
-        // Normal task mutations call synchronize with the complete list.
+        // Normal mutations use the complete list to rebalance slots used by future-start repeats.
         synchronizeRequests(listOf(reminder), "$prefix${reminder.id}:")
     }
 
@@ -66,14 +67,19 @@ class ReminderSchedulerProvider(
             val trigger = if (canRepeat) repeatTrigger!! else oneShotTrigger(at, reminder.timeZoneId)
             val content = UNMutableNotificationContent().apply {
                 setTitle(reminder.title); setBody(reminder.content)
-                setSound(UNNotificationSound.soundNamed("lilo_reminder.wav"))
+                // Long is a temporary 22.4-second test asset, below the 30-second limit.
+                setSound(UNNotificationSound.soundNamed(
+                    when (reminder.reminderSoundType) {
+                        ReminderSoundType.SHORT -> "lilo_reminder.wav"
+                        ReminderSoundType.LONG -> "lilo_reminder_long.wav"
+                    }
+                ))
                 setCategoryIdentifier(TASK_NOTIFICATION_CATEGORY)
                 setUserInfo(mapOf("taskId" to reminder.id.toString()))
             }
             requests += UNNotificationRequest.requestWithIdentifier("$prefix${reminder.id}:${if (canRepeat) "repeat" else at.toString()}", content, trigger)
             if (!canRepeat) reminder.nextOccurrence(at)?.let { candidates += reminder to it }
         }
-        if (reminders.count { it.nextOccurrence(now) != null } > slots) error("Too many scheduled reminders for iOS")
         val desired = requests.map { it.identifier }.toSet()
         center.removePendingNotificationRequestsWithIdentifiers(pending.map { it.identifier }.filter { it.startsWith(scope) && it !in desired })
         requests.forEach { add(it) }

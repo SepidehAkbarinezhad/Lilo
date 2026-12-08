@@ -29,4 +29,5 @@ data class TaskEntity(
     @androidx.room.ColumnInfo(defaultValue = "'[]'") val imageNames: String = "[]",
     val reminderCalendar: String? = null,
     val reminderLocalDateTime: String? = null,
+    @androidx.room.ColumnInfo(defaultValue = "'SHORT'") val reminderSoundType: String = "SHORT",
 )

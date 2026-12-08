@@ -1,8 +1,5 @@
 package com.sepideh.lilo.task.domain.model
 
-import com.sepideh.lilo.task.domain.reminder.MonthlyAnchor
-import com.sepideh.lilo.task.domain.reminder.RepeatRule
-
 data class Task(
     val id: Long? = null,
     val title: String = "",
@@ -18,4 +15,5 @@ data class Task(
     val completedAt: Long? = null,
     val imageNames: List<String> = emptyList(),
     val monthlyAnchor: MonthlyAnchor? = null,
+    val reminderSoundType: ReminderSoundType = ReminderSoundType.SHORT,
 )

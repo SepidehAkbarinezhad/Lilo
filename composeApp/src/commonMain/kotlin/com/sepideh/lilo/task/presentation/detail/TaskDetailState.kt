@@ -31,7 +31,7 @@ data class TaskDetailState(
     val addGroupOpen :Boolean = false,
     val titleError : ValidationStatus = ValidationStatus(args = arrayOf(Res.string.title_label)),
     val descriptionError : ValidationStatus = ValidationStatus(args = arrayOf(Res.string.description_label)),
-    val missingPermission: com.sepideh.lilo.task.domain.reminder.ReminderPermission? = null,
+    val missingPermission: com.sepideh.lilo.task.domain.model.ReminderPermission? = null,
     val confirmSaveWithoutReminder: Boolean = false,
     val awaitingPermissionReturn: Boolean = false,
     )

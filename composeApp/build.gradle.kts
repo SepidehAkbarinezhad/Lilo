@@ -134,6 +134,10 @@ android {
         }
     }
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+        }
+
         getByName("release") {
             isDebuggable = false
             signingConfig = signingConfigs.getByName("release")

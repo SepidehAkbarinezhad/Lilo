@@ -7,15 +7,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import com.sepideh.lilo.core.presentation.format.localizedDigits
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sepideh.lilo.task.presentation.reminder.ReminderEditorSheet
-import com.sepideh.lilo.task.presentation.reminder.label
 import com.sepideh.lilo.app.navigation.AppRoutes
 import com.sepideh.lilo.core.presentation.BaseAction
 import com.sepideh.lilo.core.presentation.BaseRoot
@@ -89,7 +86,8 @@ fun TaskDetailScreen(state: TaskDetailState, task: Task, onAction: (BaseAction) 
     if (state.reminderEditorOpen) {
         ReminderEditorSheet(task.reminderAt, task.repeatRule, task.reminderTimeZoneId, accent,
             monthlyAnchor = task.monthlyAnchor, monthlySupported = state.monthlyRemindersSupported,
-            onConfirm = { at, repeat, zone, anchor -> onAction(TaskDetailAction.OnReminderConfirmed(at, repeat, zone, anchor)) },
+            reminderSoundType = task.reminderSoundType,
+            onConfirm = { at, repeat, zone, anchor, sound -> onAction(TaskDetailAction.OnReminderConfirmed(at, repeat, zone, anchor, sound)) },
             onDismiss = { onAction(TaskDetailAction.OnDismissReminder) })
     }
     BaseFormScreen(
@@ -122,7 +120,7 @@ fun TaskDetailScreen(state: TaskDetailState, task: Task, onAction: (BaseAction) 
                 onClick = { onAction(TaskDetailAction.OnGroupIcon) }, enabled = !state.isSaving && !state.isLoading && !state.loadFailed)
             Column(verticalArrangement = Arrangement.spacedBy(LiloSpacing.Small)) {
                 FormSelectionRow(icon = LiloIcons.Reminder, title = stringResource(Res.string.reminder_label), accent = accent,
-                    value = com.sepideh.lilo.task.presentation.reminder.taskReminderLabel(task, includeRepeat = true),
+                    value = com.sepideh.lilo.task.presentation.model.taskReminderLabel(task, includeRepeat = true),
                     valueBelowTitle = true,
                     onClick = { onAction(TaskDetailAction.OnDateReminderIcon) },
                     clearContentDescription = stringResource(Res.string.remove_reminder_action),

@@ -64,7 +64,7 @@ class HomeReportsTest {
             Task(id = 1, title = "Latest", createdAt = 100),
             Task(id = 2, title = "Soon", createdAt = 30, reminderAt = 10_000, reminderTimeZoneId = "UTC"),
             Task(id = 3, title = "Daily", createdAt = 20, reminderAt = 20_000, reminderTimeZoneId = "UTC",
-                repeatRule = com.sepideh.lilo.task.domain.reminder.RepeatRule.DAILY),
+                repeatRule = com.sepideh.lilo.task.domain.model.RepeatRule.DAILY),
         ))
         assertEquals(1L, report.nextTaskId)
         assertNull(report.nextTaskTime)

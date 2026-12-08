@@ -15,7 +15,8 @@ import com.sepideh.lilo.task.domain.repository.TaskRepository
 import com.sepideh.lilo.task.domain.usecase.ExpiredReminderException
 import com.sepideh.lilo.task.domain.usecase.TaskMutations
 import com.sepideh.lilo.task.presentation.model.Priority
-import com.sepideh.lilo.task.domain.reminder.RepeatRule
+import com.sepideh.lilo.task.domain.model.RepeatRule
+import com.sepideh.lilo.task.domain.model.ReminderSoundType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -96,18 +97,21 @@ class TaskDetailViewModel(
             TaskDetailAction.OnDismissReminder -> local.update { it.copy(reminderEditorOpen = false) }
             is TaskDetailAction.OnReminderConfirmed -> local.update {
                 it.copy(task = it.task.copy(reminderAt = action.at, repeatRule = action.repeat, reminderTimeZoneId = action.zoneId,
-                    monthlyAnchor = action.monthlyAnchor.takeIf { action.repeat == RepeatRule.MONTHLY }),
+                    monthlyAnchor = action.monthlyAnchor.takeIf { action.repeat == RepeatRule.MONTHLY },
+                    reminderSoundType = action.reminderSoundType),
                     reminderEditorOpen = false, reminderExpired = false)
             }
             TaskDetailAction.OnClearReminder -> local.update {
-                it.copy(task = it.task.copy(reminderAt = null, repeatRule = RepeatRule.NONE, reminderTimeZoneId = null, monthlyAnchor = null), reminderExpired = false)
+                it.copy(task = it.task.copy(reminderAt = null, repeatRule = RepeatRule.NONE, reminderTimeZoneId = null, monthlyAnchor = null,
+                    reminderSoundType = ReminderSoundType.SHORT), reminderExpired = false)
             }
             is TaskDetailAction.OnAddTaskButton -> save()
             TaskDetailAction.OnAskSaveWithoutReminder -> local.update {
                 it.copy(missingPermission = null, awaitingPermissionReturn = false, confirmSaveWithoutReminder = true)
             }
             TaskDetailAction.OnSaveWithoutReminder -> {
-                local.update { it.copy(task = it.task.copy(reminderAt = null, repeatRule = RepeatRule.NONE, reminderTimeZoneId = null, monthlyAnchor = null),
+                local.update { it.copy(task = it.task.copy(reminderAt = null, repeatRule = RepeatRule.NONE, reminderTimeZoneId = null, monthlyAnchor = null,
+                    reminderSoundType = ReminderSoundType.SHORT),
                     reminderExpired = false, missingPermission = null, awaitingPermissionReturn = false, confirmSaveWithoutReminder = false) }
                 save()
             }

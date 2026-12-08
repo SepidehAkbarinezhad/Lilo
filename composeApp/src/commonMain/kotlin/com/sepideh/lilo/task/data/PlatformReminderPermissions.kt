@@ -1,7 +1,7 @@
 package com.sepideh.lilo.task.data
 
 import com.sepideh.lilo.core.service.PermissionManager
-import com.sepideh.lilo.task.domain.reminder.ReminderPermission
+import com.sepideh.lilo.task.domain.model.ReminderPermission
 import com.sepideh.lilo.task.domain.reminder.ReminderPermissions
 
 class PlatformReminderPermissions(private val manager: PermissionManager) : ReminderPermissions {

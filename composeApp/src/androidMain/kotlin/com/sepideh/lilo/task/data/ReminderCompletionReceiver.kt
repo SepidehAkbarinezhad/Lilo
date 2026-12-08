@@ -19,7 +19,7 @@ class ReminderCompletionReceiver : BroadcastReceiver() {
         val taskId = intent.getLongExtra("taskId", -1)
         if (taskId < 0) return
         val pending = goAsync()
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        CoroutineScope(Dispatchers.IO).launch {
             try {
                 getKoin().get<TaskMutations>().setCompleted(taskId, true)
                 // Also dismiss a stale notification whose task has already been deleted.

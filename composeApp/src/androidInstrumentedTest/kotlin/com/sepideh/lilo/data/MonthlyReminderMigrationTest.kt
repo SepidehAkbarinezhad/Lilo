@@ -1,5 +1,9 @@
 package com.sepideh.lilo.data
 
+import com.sepideh.lilo.task.domain.model.RepeatRule
+import com.sepideh.lilo.task.domain.model.MonthlyAnchor
+import com.sepideh.lilo.task.domain.model.ReminderCalendarType
+
 import android.content.Context
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver

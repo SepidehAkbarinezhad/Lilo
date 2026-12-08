@@ -17,11 +17,11 @@ import androidx.compose.ui.unit.dp
 import com.sepideh.lilo.core.presentation.SheetHeader
 import com.sepideh.lilo.core.presentation.TextType
 import com.sepideh.lilo.core.presentation.components.*
-import com.sepideh.lilo.core.presentation.components.picker.TimeWheelPicker
-import com.sepideh.lilo.core.presentation.components.picker.ReminderCalendar
-import com.sepideh.lilo.task.domain.reminder.RepeatRule
-import com.sepideh.lilo.task.domain.reminder.MonthlyAnchor
-import com.sepideh.lilo.task.domain.reminder.ReminderCalendarType
+import com.sepideh.lilo.task.domain.model.RepeatRule
+import com.sepideh.lilo.task.domain.model.ReminderSoundType
+import com.sepideh.lilo.task.presentation.components.*
+import com.sepideh.lilo.task.domain.model.MonthlyAnchor
+import com.sepideh.lilo.task.domain.model.ReminderCalendarType
 import com.sepideh.lilo.core.domain.model.AppLanguage
 import com.sepideh.lilo.settings.domain.usecase.LanguageProvider
 import org.koin.compose.koinInject
@@ -29,30 +29,21 @@ import kotlinx.datetime.*
 import kotlin.time.Clock
 import kotlin.time.Instant
 import lilo.composeapp.generated.resources.*
-import org.jetbrains.compose.resources.StringResource
-import org.jetbrains.compose.resources.stringResource
 import com.sepideh.lilo.ui.theme.*
-
-val RepeatRule.label: StringResource get() = when (this) {
-    RepeatRule.NONE -> Res.string.repeat_once
-    RepeatRule.DAILY -> Res.string.repeat_daily
-    RepeatRule.WEEKLY -> Res.string.repeat_weekly
-    RepeatRule.MONTHLY -> Res.string.repeat_monthly
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReminderEditorSheet(
     reminderAt: Long?, repeatRule: RepeatRule, timeZoneId: String?, accent: Color,
-    monthlyAnchor: MonthlyAnchor?, monthlySupported: Boolean,
-    onConfirm: (Long, RepeatRule, String, MonthlyAnchor?) -> Unit, onDismiss: () -> Unit,
+    monthlyAnchor: MonthlyAnchor?, monthlySupported: Boolean, reminderSoundType: ReminderSoundType,
+    onConfirm: (Long, RepeatRule, String, MonthlyAnchor?, ReminderSoundType) -> Unit, onDismiss: () -> Unit,
 ) {
     BaseBottomSheet(
         onDismissRequest = onDismiss,
         modifier = Modifier.fillMaxHeight(),
         contentWindowInsets = { WindowInsets.safeDrawing },
     ) {
-        ReminderEditorContent(reminderAt, repeatRule, timeZoneId, accent, monthlyAnchor, monthlySupported, onConfirm, onDismiss)
+        ReminderEditorContent(reminderAt, repeatRule, timeZoneId, accent, monthlyAnchor, monthlySupported, reminderSoundType, onConfirm, onDismiss)
     }
 }
 
@@ -60,8 +51,8 @@ fun ReminderEditorSheet(
 @Composable
 private fun ReminderEditorContent(
     reminderAt: Long?, repeatRule: RepeatRule, timeZoneId: String?, accent: Color,
-    monthlyAnchor: MonthlyAnchor?, monthlySupported: Boolean,
-    onConfirm: (Long, RepeatRule, String, MonthlyAnchor?) -> Unit, onDismiss: () -> Unit,
+    monthlyAnchor: MonthlyAnchor?, monthlySupported: Boolean, reminderSoundType: ReminderSoundType,
+    onConfirm: (Long, RepeatRule, String, MonthlyAnchor?, ReminderSoundType) -> Unit, onDismiss: () -> Unit,
 ) {
     val zoneId = rememberSaveable { timeZoneId ?: TimeZone.currentSystemDefault().id }
     val zone = remember(zoneId) { TimeZone.of(zoneId) }
@@ -75,8 +66,10 @@ private fun ReminderEditorContent(
     var hours by rememberSaveable { mutableStateOf(initial.hour) }
     var minutes by rememberSaveable { mutableStateOf(initial.minute) }
     var repeatCode by rememberSaveable { mutableStateOf(repeatRule.name) }
+    var soundCode by rememberSaveable { mutableStateOf(reminderSoundType.name) }
     var error by remember { mutableStateOf(false) }
     val selectedRepeat = RepeatRule.fromCode(repeatCode)
+    val selectedSound = ReminderSoundType.fromCode(soundCode)
     val date = LocalDate.parse(day)
     val hour = hours
     val minute = minutes
@@ -91,7 +84,8 @@ private fun ReminderEditorContent(
                 if (at <= Clock.System.now().toEpochMilliseconds() && !(at == reminderAt && selectedRepeat != RepeatRule.NONE)) error = true
                 else onConfirm(at, selectedRepeat, zoneId,
                     if (selectedRepeat == RepeatRule.MONTHLY)
-                        MonthlyAnchor(ReminderCalendarType.valueOf(calendarCode), localDateTime) else null)
+                        MonthlyAnchor(ReminderCalendarType.valueOf(calendarCode), localDateTime) else null,
+                    selectedSound)
             }
         })
         // Reserve exactly the message's measured height, including wrapping at larger font sizes.
@@ -102,37 +96,14 @@ private fun ReminderEditorContent(
                     else Modifier.clearAndSetSemantics {}))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.fillMaxWidth()) {
-                ReminderCalendar(date, accent, onDateChange = { day = it.toString(); error = false })
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppText(text = Res.string.reminder_time_title, textType = TextType.SectionTitle)
-                TimeWheelPicker(hours, minutes, accent,
-                    onHourChange = { hours = it; error = false },
-                    onMinuteChange = { minutes = it; error = false })
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppText(text = Res.string.repeat_label, textType = TextType.SectionTitle)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(LiloSpacing.Small)) {
-                    listOf(RepeatRule.NONE, RepeatRule.DAILY).forEach { rule ->
-                        LiloSelectionChip(stringResource(rule.label), selectedRepeat == rule, accent,
-                            { repeatCode = rule.name; error = false }, modifier = Modifier.weight(1f), centerLabel = true)
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(LiloSpacing.Small)) {
-                    LiloSelectionChip(stringResource(RepeatRule.WEEKLY.label), selectedRepeat == RepeatRule.WEEKLY, accent,
-                        { repeatCode = RepeatRule.WEEKLY.name; error = false }, modifier = Modifier.weight(1f), centerLabel = true)
-                    LiloSelectionChip(stringResource(Res.string.repeat_monthly), selectedRepeat == RepeatRule.MONTHLY, accent,
-                        { repeatCode = RepeatRule.MONTHLY.name; error = false }, modifier = Modifier.weight(1f),
-                        enabled = monthlySupported, centerLabel = true)
-                }
-                if (selectedRepeat == RepeatRule.WEEKLY) {
-                    val weekdays = listOf(Res.string.weekday_mon, Res.string.weekday_tue, Res.string.weekday_wed,
-                        Res.string.weekday_thu, Res.string.weekday_fri, Res.string.weekday_sat, Res.string.weekday_sun)
-                    AppText(text = stringResource(Res.string.repeat_every_weekday, stringResource(weekdays[date.dayOfWeek.ordinal])),
-                        textType = TextType.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+            ReminderDateSection(date, accent, onDateChange = { day = it.toString(); error = false })
+            ReminderTimeSection(hours, minutes, accent,
+                onHourChange = { hours = it; error = false },
+                onMinuteChange = { minutes = it; error = false })
+            ReminderRepeatSection(selectedRepeat, date.dayOfWeek, monthlySupported, accent,
+                onRepeatChange = { repeatCode = it.name; error = false })
+            ReminderSoundSection(selectedSound, accent,
+                onSoundChange = { soundCode = it.name })
             Spacer(Modifier.height(8.dp))
         }
     }
@@ -141,5 +112,11 @@ private fun ReminderEditorContent(
 @AppPreviews
 @Composable
 private fun ReminderEditorPreview() {
-    LiloPreviewWrapper { ReminderEditorContent(null, RepeatRule.NONE, null, LiloExtendedTheme.colors.tasks.accent, null, true, { _, _, _, _ -> }, {}) }
+    LiloPreviewWrapper { ReminderEditorContent(null, RepeatRule.NONE, null, LiloExtendedTheme.colors.tasks.accent, null, true, ReminderSoundType.SHORT, { _, _, _, _, _ -> }, {}) }
+}
+
+@AppPreviews
+@Composable
+private fun ReminderEditorSheetPreview() {
+    LiloPreviewWrapper { ReminderEditorSheet(null, RepeatRule.NONE, null, LiloExtendedTheme.colors.tasks.accent, null, true, ReminderSoundType.LONG, { _, _, _, _, _ -> }, {}) }
 }

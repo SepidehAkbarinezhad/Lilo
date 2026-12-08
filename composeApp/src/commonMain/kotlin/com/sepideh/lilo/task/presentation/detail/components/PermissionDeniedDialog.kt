@@ -3,7 +3,7 @@ package com.sepideh.lilo.task.presentation.detail.components
 import androidx.compose.runtime.Composable
 import com.sepideh.lilo.core.presentation.BaseAction
 import com.sepideh.lilo.core.presentation.components.FeaturePermissionDialog
-import com.sepideh.lilo.task.domain.reminder.ReminderPermission
+import com.sepideh.lilo.task.domain.model.ReminderPermission
 import com.sepideh.lilo.task.presentation.detail.TaskDetailAction
 import com.sepideh.lilo.ui.theme.LiloExtendedTheme
 import lilo.composeapp.generated.resources.*

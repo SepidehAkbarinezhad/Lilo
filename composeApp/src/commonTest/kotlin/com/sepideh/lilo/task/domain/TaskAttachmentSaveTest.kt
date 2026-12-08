@@ -1,5 +1,7 @@
 package com.sepideh.lilo.task.domain
 
+import com.sepideh.lilo.task.domain.model.Reminder
+
 import com.sepideh.lilo.core.domain.images.*
 import com.sepideh.lilo.task.domain.model.Task
 import com.sepideh.lilo.task.domain.repository.TaskRepository
@@ -92,7 +94,7 @@ class TaskAttachmentSaveTest {
     }
     private class Scheduler(val cancel:Boolean=false) : ReminderScheduler {
         override suspend fun scheduleReminder(reminder:Reminder) {}
-        override suspend fun cancelReminder(taskId:Long) { if(cancel) throw CancellationException() }
+        override suspend fun cancelReminder(taskId:Long) { if(cancel) throw CancellationException("Reminder cancellation interrupted") }
     }
     private class Repo(var task:Task?=null,val fail:Boolean=false) : TaskRepository {
         override fun getAllTasks()=flowOf(listOfNotNull(task))

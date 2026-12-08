@@ -1,6 +1,6 @@
 package com.sepideh.lilo.task.domain.reminder
 
-enum class ReminderPermission { NOTIFICATIONS, EXACT_ALARMS }
+import com.sepideh.lilo.task.domain.model.ReminderPermission
 
 interface ReminderPermissions {
     suspend fun missingPermission(): ReminderPermission?

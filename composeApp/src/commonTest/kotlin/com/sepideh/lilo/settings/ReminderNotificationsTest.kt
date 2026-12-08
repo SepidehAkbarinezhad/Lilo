@@ -1,5 +1,8 @@
 package com.sepideh.lilo.settings
 
+import com.sepideh.lilo.task.domain.model.RepeatRule
+import com.sepideh.lilo.task.domain.model.Reminder
+
 import com.sepideh.lilo.core.domain.model.*
 import com.sepideh.lilo.settings.domain.model.UserPreferences
 import com.sepideh.lilo.settings.domain.repo.UserPreferencesRepository
@@ -52,7 +55,7 @@ class ReminderNotificationsTest {
     }
     @Test fun cancellationNeverDelivers() = runTest {
         var delivered = false
-        val mutations = TaskMutations(Tasks(task()), Scheduler(failure = CancellationException()))
+        val mutations = TaskMutations(Tasks(task()), Scheduler(failure = CancellationException("Reminder scheduling cancelled")))
         assertFailsWith<CancellationException> { mutations.deliverReminder(1, at) { delivered = true } }
         assertFalse(delivered)
     }
