@@ -56,6 +56,16 @@ Organize code by feature, with domain, data, and presentation responsibilities c
 
 Follow the existing Root, Screen, and components structure: Root connects state, events, and effects; Screen renders state and assembles UI; components contain meaningful, focused UI elements. Follow the actual feature conventions rather than creating extra intermediary layers or wrappers.
 
+### Feature package structure and model placement
+
+- Organize each feature by layer and responsibility. Use the existing `model` package within each relevant layer rather than creating a new topic-specific package for a small group of related models.
+- Place all feature-specific domain models, enums, value objects, and business-related model properties in `domain/model`, including models for subfeatures such as reminders. A model package is not limited to Kotlin `data class` declarations. For example, `Task`, `Reminder`, `RepeatRule`, `ReminderSoundType`, `MonthlyAnchor`, and `ReminderCalendarType` belong to `task/domain/model`.
+- Place presentation models and model-specific UI metadata or mappings in `presentation/model`, including localized label extensions, icon and color mappings, and other display-specific properties. Group closely related mappings in a clearly named file (for example, `ReminderUiModel.kt`). Keep domain models independent of Compose, UI resources, and presentation concerns. Do not create a new class solely to hold mappings that can be expressed with extension properties or functions.
+- Do not define feature models, enums, or model-specific presentation mappings inside Screen, form, bottom sheet, dialog, or component files. Keep those files focused on UI composition, rendering, and interaction. Temporary local UI state may still be owned by the appropriate composable.
+- Classify code by its responsibility, not merely by its Kotlin declaration type. Keep database entities and persistence models in the data layer, repository contracts and use cases in their appropriate packages, and scheduling or recurrence algorithms outside the model package. A domain model may still contain behavior intrinsic to that model.
+- Keep `model` packages flat by default. Introduce subpackages only when the number of models or a genuinely distinct responsibility justifies the additional structure. Reuse existing packages and files where appropriate; avoid generic `data`, `extensions`, or `utils` packages for code that clearly belongs to the model package of a specific layer.
+- Apply these conventions to new code and relevant code being modified. Do not reorganize unrelated features or perform a repository-wide package migration unless explicitly requested.
+
 ### Screen and form composable structure
 
 - Keep screen-level composables readable and declarative. The main Screen or form composable should primarily assemble clearly named UI sections, rather than contain long sequences of inline or deeply nested `Column`, `Row`, and `Box` layouts.
@@ -94,6 +104,13 @@ Follow the existing MVI-style flow: user actions reach the view model, the view 
 Separate durable UI state from one-time effects such as navigation or messages. Avoid triggering persistence, scheduling, or navigation from recomposition. Keep temporary picker edits separate from committed form values until confirmation.
 
 Use structured concurrency, preserve cancellation, and handle failures explicitly. Keep permission and platform-service decisions outside reusable UI components.
+
+### ViewModel state and naming
+
+- Use `_state` for the private mutable screen state (`MutableStateFlow`) and `state` for the publicly exposed read-only state (`StateFlow`), including when public state is derived using `combine` and `stateIn`. Do not name these properties `local` or `stateValue`.
+- When a ViewModel has multiple distinct state flows, use descriptive names that identify their responsibility, such as `_formState` and `formState`. Do not introduce redundant state merely to follow the naming convention.
+- Use descriptive names for original model snapshots, such as `originalTask` or `originalNote`, rather than the ambiguous `original`.
+- Apply these conventions to new and relevant modified ViewModels. Do not perform a repository-wide rename or refactor unless explicitly requested; preserve existing state behavior and data flow.
 
 ## Visual identity
 
@@ -165,6 +182,12 @@ Use Material typography roles through the project's text/theme abstractions. The
 Lilo is both a real product and a project for developing strong engineering skills. Favor maintainable, idiomatic Kotlin and explain substantial architectural choices briefly.
 
 Inspect the relevant implementation before changing it. Improve existing abstractions when useful, preserve working behavior, and avoid unrelated rewrites. Treat planned features as plans, not as already implemented capabilities.
+
+### Code comments and documentation
+
+- Write concise English comments or KDoc for non-obvious implementation decisions, important assumptions, and constraints, especially in security, encryption, authentication, persistence, migrations, and platform-specific code.
+- Explain why the code exists, how it is intended to be used when that is not obvious, and which invariants must be preserved. For example, document that RSA wrapping-key identifiers are also the existing Keystore aliases or Keychain tags, are used for key creation and lookup, and are stored with password records to identify the key needed for decryption when multiple keys coexist. Existing identifiers must remain unchanged for compatibility with stored records.
+- Do not add comments that merely repeat clear code, or require comments for every class, property, or function. Keep comments accurate, update them when behavior changes, and avoid unrelated documentation changes.
 
 ### Verification and testing
 
