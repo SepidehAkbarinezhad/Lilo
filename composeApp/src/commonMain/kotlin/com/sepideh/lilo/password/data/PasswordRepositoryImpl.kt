@@ -7,11 +7,17 @@ import com.sepideh.lilo.password.domain.crypto.PasswordUnlockRequest
 import com.sepideh.lilo.password.domain.crypto.SealedPassword
 import com.sepideh.lilo.password.domain.crypto.VaultCrypto
 import com.sepideh.lilo.password.domain.crypto.VaultLockedException
+import com.sepideh.lilo.password.domain.crypto.VaultSession
 import com.sepideh.lilo.password.domain.model.normalizePasswordWebsite
 import com.sepideh.lilo.password.domain.validation.PasswordValidationException
 import com.sepideh.lilo.password.domain.validation.PasswordValidator
 
 import com.sepideh.lilo.password.data.local.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -21,6 +27,13 @@ import kotlin.uuid.Uuid
 
 @OptIn(ExperimentalUuidApi::class)
 class PasswordRepositoryImpl(private val dao: PasswordDao, private val crypto: VaultCrypto, private val services: PasswordServiceRepository) : PasswordRepository {
+    // Backgrounding cancels the editor without joining an already-issued Room write.
+    // Reopening can migrate a record before that delayed V1 save commits. This singleton's
+    // mutex orders the full read/seal/save sequence against migration's conditional update.
+    // Await each DAO call inside the lock: caller cancellation need not stop Room's operation,
+    // but the suspending call still waits for it to finish before this mutex can be released.
+    private val writes = Mutex()
+
     override fun observePasswordCount() = dao.observePasswordCount().distinctUntilChanged()
 
     // Browsing returns only the explicitly public metadata, never decrypted fields.
@@ -40,12 +53,18 @@ class PasswordRepositoryImpl(private val dao: PasswordDao, private val crypto: V
     override suspend fun get(id: String): Password? {
         val session = crypto.session.value
         if (!session.unlocked || (session.recordId != null && session.recordId != id)) throw VaultLockedException()
+        requireCurrentSession(session)
         val row = dao.get(id) ?: return null
+        requireCurrentSession(session)
         val sealed = row.sealed()
         val secret = decodeAndWipe(crypto.open(sealed, id))
-        if (crypto.session.value != session) throw VaultLockedException()
+        requireCurrentSession(session)
+        // RSA unwrap alone does not authenticate the password envelope. Only a successful
+        // authenticated decryption may trigger migration, regardless of the user's action.
+        tryMigrateWrappingKey(row, session)
+        requireCurrentSession(session)
         val service = services.observe().first().find { it.id == row.serviceId }
-        if (crypto.session.value != session) throw VaultLockedException()
+        requireCurrentSession(session)
         return Password(id = row.id, title = row.title, username = row.username, website = row.website,
             secret = secret, notes = row.notes, createdAt = row.createdAt, updatedAt = row.updatedAt,
             serviceId = row.serviceId, serviceName = service?.name.orEmpty(), serviceNameFa = service?.nameFa.orEmpty())
@@ -56,37 +75,65 @@ class PasswordRepositoryImpl(private val dao: PasswordDao, private val crypto: V
         if (errors.isNotEmpty()) throw PasswordValidationException(errors)
         val website = requireNotNull(normalizePasswordWebsite(password.website))
         val session = crypto.session.value
-        val previous = password.id.takeIf { it.isNotEmpty() }?.let { id ->
-            if (!session.unlocked || (session.recordId != null && session.recordId != id)) throw VaultLockedException()
-            requireNotNull(dao.get(id))
+        return writes.withLock {
+            requireCurrentSession(session)
+            val previous = password.id.takeIf { it.isNotEmpty() }?.let { id ->
+                if (!session.unlocked || (session.recordId != null && session.recordId != id)) throw VaultLockedException()
+                requireNotNull(dao.get(id))
+            }
+            val now = Clock.System.now().toEpochMilliseconds()
+            val saved = password.copy(id = previous?.id ?: Uuid.random().toString(), title = password.title.trim(),
+                username = password.username.trim(), website = website, serviceName = "", serviceNameFa = "",
+                createdAt = previous?.createdAt?.takeIf { it != 0L } ?: password.createdAt.takeIf { it != 0L } ?: now, updatedAt = now)
+            val bytes = saved.secret.encodeToByteArray(throwOnInvalidSequence = true)
+            val sealed = try {
+                // Editing preserves the referenced key. Opportunistic migration belongs to
+                // a separate, action-independent unlock flow, not this save operation.
+                if (previous == null) crypto.seal(bytes, saved.id)
+                else crypto.seal(bytes, saved.id, previous.wrappingKeyId)
+            } finally { bytes.fill(0) }
+            // Backgrounding or reauthentication during encryption invalidates this save.
+            requireCurrentSession(session)
+            dao.saveWithService(PasswordEntity(saved.id, sealed.format, sealed.nonce, sealed.ciphertext, sealed.wrappedKey,
+                saved.title, saved.username, saved.website, saved.createdAt, saved.updatedAt, saved.serviceId,
+                saved.notes, wrappingKeyId = sealed.wrappingKeyId))
+            requireCurrentSession(session)
+            saved
         }
-        val now = Clock.System.now().toEpochMilliseconds()
-        val saved = password.copy(id = previous?.id ?: Uuid.random().toString(), title = password.title.trim(),
-            username = password.username.trim(), website = website, serviceName = "", serviceNameFa = "",
-            createdAt = previous?.createdAt?.takeIf { it != 0L } ?: password.createdAt.takeIf { it != 0L } ?: now, updatedAt = now)
-        val bytes = saved.secret.encodeToByteArray(throwOnInvalidSequence = true)
-        val sealed = try {
-            // Editing preserves the referenced key. Opportunistic migration belongs to
-            // a separate, action-independent unlock flow, not this save operation.
-            if (previous == null) crypto.seal(bytes, saved.id)
-            else crypto.seal(bytes, saved.id, previous.wrappingKeyId)
-        } finally { bytes.fill(0) }
-        /*
-         * The user may press Save and move the app to the background while encryption is still in progress.
-         * This locks the vault and changes the session.
-         * When editing an existing password, the user is no longer authorized to access it after the vault is locked.
-         * Therefore, we compare the current session with the session captured at the beginning of the save operation to prevent
-         * saving after the original authorization has been lost.
-        */
-        if (crypto.session.value != session)
-            throw VaultLockedException()
-        if (crypto.session.value != session)
-            throw VaultLockedException()
-        if (crypto.session.value != session) throw VaultLockedException()
-        dao.saveWithService(PasswordEntity(saved.id, sealed.format, sealed.nonce, sealed.ciphertext, sealed.wrappedKey,
-            saved.title, saved.username, saved.website, saved.createdAt, saved.updatedAt, saved.serviceId,
-            saved.notes, wrappingKeyId = sealed.wrappingKeyId))
-        return saved
+    }
+
+    private suspend fun tryMigrateWrappingKey(row: PasswordEntity, session: VaultSession) {
+        try {
+            // Cryptographic verification finishes (and releases its locks) before persistence.
+            val replacement = crypto.tryRewrapForMigration(row.sealed(), row.id, session) ?: return
+            writes.withLock {
+                requireCurrentSession(session)
+                // Zero updated rows means another write won. Never restore the old snapshot.
+                dao.updateWrappingKey(
+                    id = row.id,
+                    expectedWrappingKeyId = row.wrappingKeyId,
+                    expectedWrappedKey = row.wrappedKey,
+                    expectedNonce = row.nonce,
+                    expectedCiphertext = row.ciphertext,
+                    expectedFormat = row.format,
+                    expectedUpdatedAt = row.updatedAt,
+                    wrappedKey = replacement.wrappedKey,
+                    wrappingKeyId = replacement.wrappingKeyId,
+                )
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Migration is optional maintenance: unavailable V2 authorization, key loss or
+            // a failed update must not block a valid reveal/copy/edit. Never roll back a
+            // possibly committed update using the old snapshot.
+            // The caller still rejects cancellation or a changed session before returning data.
+        }
+    }
+
+    private suspend fun requireCurrentSession(expected: VaultSession) {
+        currentCoroutineContext().ensureActive()
+        if (crypto.session.value != expected) throw VaultLockedException()
     }
 
     override suspend fun delete(id: String) { dao.delete(id) }

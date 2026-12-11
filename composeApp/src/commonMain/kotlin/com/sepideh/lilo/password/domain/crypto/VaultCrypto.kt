@@ -19,4 +19,15 @@ interface VaultCrypto {
         }
 
     suspend fun open(record: SealedPassword, recordId: String): ByteArray
+
+    /**
+     * Called only after authenticated decryption in [expectedSession]. Returns a verified
+     * replacement wrapping without exposing the AES key or requesting authentication.
+     * Null means no migration is available; platforms without migration retain their behavior.
+     */
+    suspend fun tryRewrapForMigration(
+        record: SealedPassword,
+        recordId: String,
+        expectedSession: VaultSession,
+    ): SealedPassword? = null
 }

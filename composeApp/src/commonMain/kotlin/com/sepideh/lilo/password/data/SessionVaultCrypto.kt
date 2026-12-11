@@ -30,8 +30,14 @@ abstract class SessionVaultCrypto : VaultCrypto {
         currentSession.value = VaultSession(currentSession.value.generation + 1)
     }
 
-    private suspend fun <T> withKey(recordId: String, operation: suspend (ByteArray) -> T): T {
+    protected suspend fun <T> withKey(
+        recordId: String,
+        expectedSession: VaultSession = session.value,
+        operation: suspend (ByteArray) -> T,
+    ): T {
         val current = keySession.value ?: throw VaultLockedException()
+        // A continuation of an authenticated read must not pick up a key from reauthentication.
+        if (current.generation != expectedSession.generation) throw VaultLockedException()
         if (current.recordId != null && current.recordId != recordId) throw VaultLockedException()
         val copy = current.key.copyOf()
         try {

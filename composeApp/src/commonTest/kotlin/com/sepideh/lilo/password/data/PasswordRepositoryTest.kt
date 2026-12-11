@@ -272,6 +272,17 @@ class PasswordRepositoryTest {
         override suspend fun get(id: String): PasswordEntity? { beforeRead(); return rows[id] }
         override suspend fun hasWrappingKeyReferences(wrappingKeyId: String): Boolean =
             rows.values.any { it.wrappingKeyId == wrappingKeyId }
+        override suspend fun updateWrappingKey(
+            id: String,
+            expectedWrappingKeyId: String,
+            expectedWrappedKey: ByteArray,
+            expectedNonce: ByteArray,
+            expectedCiphertext: ByteArray,
+            expectedFormat: Int,
+            expectedUpdatedAt: Long,
+            wrappedKey: ByteArray,
+            wrappingKeyId: String,
+        ): Int = error("Migration is not used by these repository fixtures")
         override suspend fun serviceExists(id: String) = if (id in listOf("google", "github")) 1 else 0
         override suspend fun save(record: PasswordEntity) { beforeSave(); rows[record.id] = record }
         override suspend fun delete(id: String) { rows.remove(id) }

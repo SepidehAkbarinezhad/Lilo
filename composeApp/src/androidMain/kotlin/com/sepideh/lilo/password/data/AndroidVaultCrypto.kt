@@ -5,6 +5,8 @@ import com.sepideh.lilo.password.domain.crypto.DeviceLockRequiredException
 import com.sepideh.lilo.password.domain.crypto.PasswordUnlockRequest
 import com.sepideh.lilo.password.domain.crypto.SealedPassword
 import com.sepideh.lilo.password.domain.crypto.VaultKeyUnavailableException
+import com.sepideh.lilo.password.domain.crypto.VaultLockedException
+import com.sepideh.lilo.password.domain.crypto.VaultSession
 
 import android.app.KeyguardManager
 import android.content.Context
@@ -14,11 +16,15 @@ import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
 import android.security.keystore.UserNotAuthenticatedException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.security.KeyFactory
+import java.security.KeyPair
+import java.security.MessageDigest
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.PrivateKey
@@ -55,31 +61,74 @@ class AndroidVaultCrypto(
     ): SealedPassword = withContext(Dispatchers.IO) {
         writes.withLock {
             require(recordId.isNotBlank())
-            AndroidPasswordCipher.validateWrappingKeyId(wrappingKeyId)
-            requireScreenLock()
-            val store = keystore
-            if (!store.containsAlias(wrappingKeyId)) {
-                // V1 and existing-record writes are lookup-only. A missing V2 may be
-                // created only after the migrated database confirms no dependent rows.
-                // Query failures propagate; legacy public-key marker files are unused.
-                if (!allowCreation || wrappingKeyId != PasswordWrappingKeyId.ANDROID_RSA_V2 ||
-                    dao.hasWrappingKeyReferences(wrappingKeyId)) throw VaultKeyUnavailableException()
-                val spec = KeyGenParameterSpec.Builder(wrappingKeyId, KeyProperties.PURPOSE_DECRYPT)
-                    .setKeySize(2048).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_OAEP)
-                    .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA1)
-                    .setUserAuthenticationRequired(true)
-                if (Build.VERSION.SDK_INT >= 30) spec.setUserAuthenticationParameters(TIMED_AUTHENTICATION_SECONDS,
-                    KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL)
-                else spec.setUserAuthenticationValidityDurationSeconds(TIMED_AUTHENTICATION_SECONDS)
-                KeyPairGenerator.getInstance("RSA", "AndroidKeyStore").apply { initialize(spec.build()) }.generateKeyPair()
-            }
-            val key = privateKey(store, wrappingKeyId)
-            authenticationPolicy(key)
-            val encoded = store.getCertificate(wrappingKeyId)?.publicKey?.encoded ?: throw VaultKeyUnavailableException()
-            val publicKey = KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(encoded))
-            requireUsablePrivateKey(key)
-            AndroidPasswordCipher.seal(publicKey, plaintext, recordId, wrappingKeyId)
+            val pair = wrappingKeyPair(wrappingKeyId, allowCreation)
+            requireUsablePrivateKey(pair.private)
+            AndroidPasswordCipher.seal(pair.public, plaintext, recordId, wrappingKeyId)
         }
+    }
+
+    override suspend fun tryRewrapForMigration(
+        record: SealedPassword,
+        recordId: String,
+        expectedSession: VaultSession,
+    ): SealedPassword? {
+        // Both historical V1 policies are eligible; actual V2 private-key use decides authorization.
+        if (record.wrappingKeyId != PasswordWrappingKeyId.ANDROID_RSA_V1) return null
+        AndroidPasswordCipher.validateRecord(record)
+        return withContext(Dispatchers.IO) {
+            // Release the Keystore mutex before the repository acquires its write mutex.
+            // Save takes them in the opposite sequence, so they must never be nested here.
+            writes.withLock {
+                currentCoroutineContext().ensureActive()
+                if (session.value != expectedSession) throw VaultLockedException()
+                val pair = wrappingKeyPair(PasswordWrappingKeyId.ANDROID_RSA_V2, allowCreation = true)
+                val reader = Cipher.getInstance("RSA/ECB/OAEPPadding").apply {
+                    // No prompt: an expired or incompatible authorization simply fails this attempt.
+                    init(Cipher.DECRYPT_MODE, pair.private, AndroidPasswordCipher.oaep)
+                }
+                withKey(recordId, expectedSession) { key ->
+                    currentCoroutineContext().ensureActive()
+                    val writer = Cipher.getInstance("RSA/ECB/OAEPPadding").apply {
+                        init(Cipher.ENCRYPT_MODE, pair.public, AndroidPasswordCipher.oaep)
+                    }
+                    val wrappedKey = writer.doFinal(key)
+                    val recovered = reader.doFinal(wrappedKey)
+                    try {
+                        // Public-key encryption alone cannot prove private-key usability or pairing.
+                        // Persist only after the actual V2 private key recovers the identical AES key.
+                        if (!MessageDigest.isEqual(key, recovered)) throw VaultKeyUnavailableException()
+                        record.copy(wrappedKey = wrappedKey, wrappingKeyId = PasswordWrappingKeyId.ANDROID_RSA_V2)
+                    } finally { recovered.fill(0) }
+                }
+            }
+        }
+    }
+
+    // Callers hold writes so new-password saves and migration cannot create competing V2 keys.
+    private suspend fun wrappingKeyPair(wrappingKeyId: String, allowCreation: Boolean): KeyPair {
+        AndroidPasswordCipher.validateWrappingKeyId(wrappingKeyId)
+        requireScreenLock()
+        val store = keystore
+        if (!store.containsAlias(wrappingKeyId)) {
+            // V1 and existing-record writes are lookup-only. A missing V2 may be
+            // created only after the migrated database confirms no dependent rows.
+            // Query failures propagate; legacy public-key marker files are unused.
+            if (!allowCreation || wrappingKeyId != PasswordWrappingKeyId.ANDROID_RSA_V2 ||
+                dao.hasWrappingKeyReferences(wrappingKeyId)) throw VaultKeyUnavailableException()
+            val spec = KeyGenParameterSpec.Builder(wrappingKeyId, KeyProperties.PURPOSE_DECRYPT)
+                .setKeySize(2048).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_OAEP)
+                .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA1)
+                .setUserAuthenticationRequired(true)
+            if (Build.VERSION.SDK_INT >= 30) spec.setUserAuthenticationParameters(TIMED_AUTHENTICATION_SECONDS,
+                KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL)
+            else spec.setUserAuthenticationValidityDurationSeconds(TIMED_AUTHENTICATION_SECONDS)
+            KeyPairGenerator.getInstance("RSA", "AndroidKeyStore").apply { initialize(spec.build()) }.generateKeyPair()
+        }
+        val key = privateKey(store, wrappingKeyId)
+        authenticationPolicy(key)
+        val encoded = store.getCertificate(wrappingKeyId)?.publicKey?.encoded ?: throw VaultKeyUnavailableException()
+        val publicKey = KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(encoded))
+        return KeyPair(publicKey, key)
     }
 
     private fun privateKey(store: KeyStore, wrappingKeyId: String): PrivateKey {
