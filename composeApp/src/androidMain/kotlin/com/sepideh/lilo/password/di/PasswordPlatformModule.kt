@@ -16,7 +16,7 @@ import org.koin.dsl.module
 actual fun passwordPlatformModule() = module {
     single { AndroidPasswordClipboard(androidContext()) }
     single<PasswordClipboard> { get<AndroidPasswordClipboard>() }
-    single<VaultCrypto> { AndroidVaultCrypto(androidContext()) }
+    single<VaultCrypto> { AndroidVaultCrypto(androidContext(), get()) }
     single { Room.databaseBuilder<PasswordDatabase>(androidContext(), passwordDirectory(androidContext()).resolve("passwords.db").absolutePath)
         .addMigrations(PASSWORD_MIGRATION_1_2)
         .addCallback(com.sepideh.lilo.password.data.local.PasswordDefaultsCallback).setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(Dispatchers.IO).build() }

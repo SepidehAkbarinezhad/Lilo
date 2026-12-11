@@ -40,6 +40,9 @@ interface PasswordDao {
     @Query("SELECT id, title, username, website, createdAt, updatedAt, serviceId FROM passwords")
     fun observe(): Flow<List<PasswordMetadata>>
     @Query("SELECT * FROM passwords WHERE id = :id") suspend fun get(id: String): PasswordEntity?
+    /** A failed database open/migration/query must never be treated as an unused key. */
+    @Query("SELECT EXISTS(SELECT 1 FROM passwords WHERE wrappingKeyId = :wrappingKeyId)")
+    suspend fun hasWrappingKeyReferences(wrappingKeyId: String): Boolean
     @Upsert suspend fun save(record: PasswordEntity)
     @Query("SELECT COUNT(*) FROM password_services WHERE id = :id") suspend fun serviceExists(id: String): Int
     @Transaction suspend fun saveWithService(record: PasswordEntity) {
@@ -51,7 +54,10 @@ interface PasswordDao {
 
 @Database(entities = [PasswordEntity::class, PasswordServiceEntity::class], version = 2, exportSchema = true)
 @ConstructedBy(PasswordDbConstructor::class)
-abstract class PasswordDatabase : RoomDatabase() { abstract fun passwords(): PasswordDao; abstract fun services(): PasswordServiceDao }
+abstract class PasswordDatabase : RoomDatabase() {
+    abstract fun passwords(): PasswordDao
+    abstract fun services(): PasswordServiceDao
+}
 // Room/KSP generates the actuals; the IDE inspection cannot see ungenerated targets.
 @Suppress("NO_ACTUAL_FOR_EXPECT", "KotlinNoActualForExpect")
 expect object PasswordDbConstructor : RoomDatabaseConstructor<PasswordDatabase> { override fun initialize(): PasswordDatabase }

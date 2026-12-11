@@ -12,5 +12,6 @@ package com.sepideh.lilo.password.data
  */
 internal object PasswordWrappingKeyId {
     const val ANDROID_RSA_V1 = "lilo.passwords.reader.rsa.v1"
+    const val ANDROID_RSA_V2 = "lilo.passwords.reader.rsa.v2"
     const val IOS_RSA_V1 = "com.sepideh.lilo.passwords.reader.rsa.v1"
 }

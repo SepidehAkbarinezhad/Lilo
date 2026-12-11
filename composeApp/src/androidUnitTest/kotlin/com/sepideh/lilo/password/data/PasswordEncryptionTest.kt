@@ -11,15 +11,15 @@ class PasswordEncryptionTest {
     private val aad = "lilo-password-v1:record".encodeToByteArray()
     @Test fun roundTripAndFreshNonce() {
         val input = "secret فارسی".encodeToByteArray()
-        val first = AndroidPasswordCipher.encrypt(key, input, aad, wrappedKey)
-        val second = AndroidPasswordCipher.encrypt(key, input, aad, wrappedKey)
+        val first = AndroidPasswordCipher.encrypt(key, input, aad, wrappedKey, PasswordWrappingKeyId.ANDROID_RSA_V1)
+        val second = AndroidPasswordCipher.encrypt(key, input, aad, wrappedKey, PasswordWrappingKeyId.ANDROID_RSA_V1)
         assertEquals(PasswordEncryptionFormat.ANDROID_AES_GCM_RSA_OAEP, first.format)
         assertContentEquals(input, AndroidPasswordCipher.decrypt(key, first, aad))
         assertFalse(first.nonce.contentEquals(second.nonce))
         assertFalse(first.ciphertext.contentEquals(second.ciphertext))
     }
     @Test fun rejectsTamperingAndWrongIdentityOrKey() {
-        val encrypted = AndroidPasswordCipher.encrypt(key, "private".encodeToByteArray(), aad, wrappedKey)
+        val encrypted = AndroidPasswordCipher.encrypt(key, "private".encodeToByteArray(), aad, wrappedKey, PasswordWrappingKeyId.ANDROID_RSA_V1)
         for (index in listOf(0, encrypted.ciphertext.lastIndex)) {
             val damaged = encrypted.ciphertext.copyOf().apply { this[index] = (this[index].toInt() xor 1).toByte() }
             assertFails { AndroidPasswordCipher.decrypt(key, encrypted.copy(ciphertext = damaged), aad) }
@@ -44,8 +44,8 @@ class PasswordEncryptionTest {
     }
     @Test fun publicKeySaveUsesIndependentKeysAndBindsCiphertextToRecord() {
         val pair = java.security.KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
-        val first = AndroidPasswordCipher.seal(pair.public, "first secret".encodeToByteArray(), "one")
-        val second = AndroidPasswordCipher.seal(pair.public, "second secret".encodeToByteArray(), "two")
+        val first = AndroidPasswordCipher.seal(pair.public, "first secret".encodeToByteArray(), "one", PasswordWrappingKeyId.ANDROID_RSA_V1)
+        val second = AndroidPasswordCipher.seal(pair.public, "second secret".encodeToByteArray(), "two", PasswordWrappingKeyId.ANDROID_RSA_V1)
         fun unwrap(record: SealedPassword): ByteArray = javax.crypto.Cipher.getInstance("RSA/ECB/OAEPPadding").run {
             init(javax.crypto.Cipher.DECRYPT_MODE, pair.private, AndroidPasswordCipher.oaep)
             doFinal(record.wrappedKey)
@@ -57,7 +57,7 @@ class PasswordEncryptionTest {
             assertEquals(256, first.wrappedKey.size)
             assertFalse(firstKey.contentEquals(secondKey))
             assertFails { unwrap(first.copy(wrappedKey = first.wrappedKey.copyOf().apply { this[0] = (this[0].toInt() xor 1).toByte() })) }
-            assertFails { AndroidPasswordCipher.seal(pair.public, byteArrayOf(1), " ") }
+            assertFails { AndroidPasswordCipher.seal(pair.public, byteArrayOf(1), " ", PasswordWrappingKeyId.ANDROID_RSA_V1) }
             assertEquals("first secret", AndroidPasswordCipher.decrypt(firstKey, first, "lilo-password-v1:one".encodeToByteArray()).decodeToString())
             assertFails { AndroidPasswordCipher.decrypt(firstKey, second, "lilo-password-v1:two".encodeToByteArray()) }
             assertFails { AndroidPasswordCipher.decrypt(firstKey, first, "lilo-password-v1:two".encodeToByteArray()) }

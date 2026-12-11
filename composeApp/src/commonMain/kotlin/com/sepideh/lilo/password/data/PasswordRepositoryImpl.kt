@@ -65,7 +65,23 @@ class PasswordRepositoryImpl(private val dao: PasswordDao, private val crypto: V
             username = password.username.trim(), website = website, serviceName = "", serviceNameFa = "",
             createdAt = previous?.createdAt?.takeIf { it != 0L } ?: password.createdAt.takeIf { it != 0L } ?: now, updatedAt = now)
         val bytes = saved.secret.encodeToByteArray(throwOnInvalidSequence = true)
-        val sealed = try { crypto.seal(bytes, saved.id) } finally { bytes.fill(0) }
+        val sealed = try {
+            // Editing preserves the referenced key. Opportunistic migration belongs to
+            // a separate, action-independent unlock flow, not this save operation.
+            if (previous == null) crypto.seal(bytes, saved.id)
+            else crypto.seal(bytes, saved.id, previous.wrappingKeyId)
+        } finally { bytes.fill(0) }
+        /*
+         * The user may press Save and move the app to the background while encryption is still in progress.
+         * This locks the vault and changes the session.
+         * When editing an existing password, the user is no longer authorized to access it after the vault is locked.
+         * Therefore, we compare the current session with the session captured at the beginning of the save operation to prevent
+         * saving after the original authorization has been lost.
+        */
+        if (crypto.session.value != session)
+            throw VaultLockedException()
+        if (crypto.session.value != session)
+            throw VaultLockedException()
         if (crypto.session.value != session) throw VaultLockedException()
         dao.saveWithService(PasswordEntity(saved.id, sealed.format, sealed.nonce, sealed.ciphertext, sealed.wrappedKey,
             saved.title, saved.username, saved.website, saved.createdAt, saved.updatedAt, saved.serviceId,

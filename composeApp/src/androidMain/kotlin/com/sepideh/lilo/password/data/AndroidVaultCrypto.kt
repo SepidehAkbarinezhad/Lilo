@@ -1,5 +1,6 @@
 package com.sepideh.lilo.password.data
 
+import com.sepideh.lilo.password.data.local.PasswordDao
 import com.sepideh.lilo.password.domain.crypto.DeviceLockRequiredException
 import com.sepideh.lilo.password.domain.crypto.PasswordUnlockRequest
 import com.sepideh.lilo.password.domain.crypto.SealedPassword
@@ -11,7 +12,7 @@ import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
-import android.util.AtomicFile
+import android.security.keystore.UserNotAuthenticatedException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -24,11 +25,15 @@ import java.security.PrivateKey
 import java.security.spec.X509EncodedKeySpec
 import javax.crypto.Cipher
 
-class AndroidVaultCrypto(private val context: Context) : SessionVaultCrypto() {
+// Initial candidate for newly generated V2 keys, pending device/UX evaluation.
+// Changing this value does not change the policy of an existing Keystore key.
+private const val TIMED_AUTHENTICATION_SECONDS = 30
+
+class AndroidVaultCrypto(
+    private val context: Context,
+    private val dao: PasswordDao,
+) : SessionVaultCrypto() {
     data class UnlockOperation(val cipher: Cipher, val input: ByteArray, val recordId: String)
-    private val alias = PasswordWrappingKeyId.ANDROID_RSA_V1
-    private val directory = passwordDirectory(context)
-    private val publicFile = AtomicFile(File(directory, "reader-public.der"))
     private val writes = Mutex()
     private val keystore get() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
@@ -36,53 +41,94 @@ class AndroidVaultCrypto(private val context: Context) : SessionVaultCrypto() {
         if (!context.getSystemService(KeyguardManager::class.java).isDeviceSecure) throw DeviceLockRequiredException()
     }
 
-    override suspend fun seal(plaintext: ByteArray, recordId: String): SealedPassword = withContext(Dispatchers.IO) {
+    override suspend fun seal(plaintext: ByteArray, recordId: String): SealedPassword =
+        seal(plaintext, recordId, PasswordWrappingKeyId.ANDROID_RSA_V2, allowCreation = true)
+
+    override suspend fun seal(plaintext: ByteArray, recordId: String, wrappingKeyId: String): SealedPassword =
+        seal(plaintext, recordId, wrappingKeyId, allowCreation = false)
+
+    private suspend fun seal(
+        plaintext: ByteArray,
+        recordId: String,
+        wrappingKeyId: String,
+        allowCreation: Boolean,
+    ): SealedPassword = withContext(Dispatchers.IO) {
         writes.withLock {
+            require(recordId.isNotBlank())
+            AndroidPasswordCipher.validateWrappingKeyId(wrappingKeyId)
             requireScreenLock()
             val store = keystore
-            if (!store.containsAlias(alias)) {
-                if (publicFile.baseFile.exists() || File(publicFile.baseFile.path + ".bak").exists()) throw VaultKeyUnavailableException()
-                val spec = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_DECRYPT)
+            if (!store.containsAlias(wrappingKeyId)) {
+                // V1 and existing-record writes are lookup-only. A missing V2 may be
+                // created only after the migrated database confirms no dependent rows.
+                // Query failures propagate; legacy public-key marker files are unused.
+                if (!allowCreation || wrappingKeyId != PasswordWrappingKeyId.ANDROID_RSA_V2 ||
+                    dao.hasWrappingKeyReferences(wrappingKeyId)) throw VaultKeyUnavailableException()
+                val spec = KeyGenParameterSpec.Builder(wrappingKeyId, KeyProperties.PURPOSE_DECRYPT)
                     .setKeySize(2048).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_OAEP)
                     .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA1)
                     .setUserAuthenticationRequired(true)
-                if (Build.VERSION.SDK_INT >= 30) spec.setUserAuthenticationParameters(0,
+                if (Build.VERSION.SDK_INT >= 30) spec.setUserAuthenticationParameters(TIMED_AUTHENTICATION_SECONDS,
                     KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL)
-                else spec.setUserAuthenticationValidityDurationSeconds(30)
+                else spec.setUserAuthenticationValidityDurationSeconds(TIMED_AUTHENTICATION_SECONDS)
                 KeyPairGenerator.getInstance("RSA", "AndroidKeyStore").apply { initialize(spec.build()) }.generateKeyPair()
             }
-            val encoded = store.getCertificate(alias).publicKey.encoded
-            if (!publicFile.baseFile.exists()) {
-                val stream = publicFile.startWrite()
-                try { stream.write(encoded); publicFile.finishWrite(stream) }
-                catch (e: Exception) { publicFile.failWrite(stream); throw e }
-            }
+            val key = privateKey(store, wrappingKeyId)
+            authenticationPolicy(key)
+            val encoded = store.getCertificate(wrappingKeyId)?.publicKey?.encoded ?: throw VaultKeyUnavailableException()
             val publicKey = KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(encoded))
-            AndroidPasswordCipher.seal(publicKey, plaintext, recordId)
+            requireUsablePrivateKey(key)
+            AndroidPasswordCipher.seal(publicKey, plaintext, recordId, wrappingKeyId)
         }
     }
 
-    // Lilo's authentication strategy:
-   // Keys created on Android 7–10 use time-based authentication (duration = 30).
-   // Keys created on Android 11+ use per-operation authentication.(duration = 0)
-   // Since OS upgrades preserve the existing key policy, check KeyInfo
-   // instead of assuming the policy from the current Android version.
-    fun usesTimedAuthentication(wrappingKeyId: String): Boolean {
-        if (wrappingKeyId != alias) throw VaultKeyUnavailableException()
-        val key = keystore.getKey(wrappingKeyId, null) as? PrivateKey ?: throw VaultKeyUnavailableException()
+    private fun privateKey(store: KeyStore, wrappingKeyId: String): PrivateKey {
+        AndroidPasswordCipher.validateWrappingKeyId(wrappingKeyId)
+        return store.getKey(wrappingKeyId, null) as? PrivateKey ?: throw VaultKeyUnavailableException()
+    }
+
+    /** OS upgrades retain key policy; neither the alias nor the current OS determines authentication. */
+    fun authenticationPolicy(wrappingKeyId: String): KeyInfo = authenticationPolicy(privateKey(keystore, wrappingKeyId))
+
+    private fun authenticationPolicy(key: PrivateKey): KeyInfo {
+        if (key.algorithm != KeyProperties.KEY_ALGORITHM_RSA) throw VaultKeyUnavailableException()
         val info = KeyFactory.getInstance(key.algorithm, "AndroidKeyStore").getKeySpec(key, KeyInfo::class.java)
-        check(info.isUserAuthenticationRequired)
-        // Positive duration indicates time-based authentication.
-        // -1 indicates per-operation authentication.
-        return info.userAuthenticationValidityDurationSeconds > 0
+        // An unexpected unauthenticated key must never become an implicit quick-access mode.
+        if (!info.isUserAuthenticationRequired || info.keySize != 2048 ||
+            info.purposes and KeyProperties.PURPOSE_DECRYPT == 0) throw VaultKeyUnavailableException()
+        // V1 may have either historical policy. V2 must be timed, but its creation
+        // timeout remains provisional; validate the policy rather than an exact duration.
+        if (info.keystoreAlias == PasswordWrappingKeyId.ANDROID_RSA_V2 &&
+            info.userAuthenticationValidityDurationSeconds <= 0) throw VaultKeyUnavailableException()
+        if (Build.VERSION.SDK_INT >= 30) {
+            val supported = KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL
+            if (info.userAuthenticationType == 0 || info.userAuthenticationType and supported.inv() != 0) {
+                throw VaultKeyUnavailableException()
+            }
+        } else if (info.userAuthenticationValidityDurationSeconds <= 0) {
+            // All keys Lilo created before Android 11 use timed device credentials.
+            throw VaultKeyUnavailableException()
+        }
+        return info
+    }
+
+    private fun requireUsablePrivateKey(key: PrivateKey) {
+        val probe = Cipher.getInstance("RSA/ECB/OAEPPadding")
+        try {
+            // Public-key encryption can succeed after private-key invalidation.
+            // Only ordinary authentication expiry is acceptable here; all other errors block saving.
+            probe.init(Cipher.DECRYPT_MODE, key, AndroidPasswordCipher.oaep)
+        } catch (_: UserNotAuthenticatedException) {
+            // Saving does not unwrap secrets and must not require a new authentication prompt.
+        }
     }
 
     fun prepareUnlock(request: PasswordUnlockRequest): UnlockOperation {
         require(request.id.isNotBlank())
         AndroidPasswordCipher.validateRecord(request.sealed)
         requireScreenLock()
-        val store = keystore
-        val key = store.getKey(request.sealed.wrappingKeyId, null) as? PrivateKey ?: throw VaultKeyUnavailableException()
+        val key = privateKey(keystore, request.sealed.wrappingKeyId)
+        authenticationPolicy(key)
         val cipher = Cipher.getInstance("RSA/ECB/OAEPPadding")
         cipher.init(Cipher.DECRYPT_MODE, key, AndroidPasswordCipher.oaep)
         return UnlockOperation(cipher, request.sealed.wrappedKey.copyOf(), request.id)
