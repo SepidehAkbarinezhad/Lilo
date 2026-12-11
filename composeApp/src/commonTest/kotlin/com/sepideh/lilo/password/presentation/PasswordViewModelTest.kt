@@ -4,6 +4,7 @@ import com.sepideh.lilo.password.domain.crypto.PasswordEncryptionFormat
 import com.sepideh.lilo.password.domain.model.Password
 import com.sepideh.lilo.password.domain.validation.PasswordValidationError
 import com.sepideh.lilo.password.domain.validation.PasswordValidationException
+import com.sepideh.lilo.password.domain.validation.PasswordValidator
 import com.sepideh.lilo.password.domain.clipboard.PasswordClipboard
 import com.sepideh.lilo.password.domain.repository.PasswordRepository
 import com.sepideh.lilo.password.domain.crypto.PasswordUnlockRequest
@@ -71,6 +72,7 @@ class PasswordViewModelTest {
         model.onAction(PasswordDetailAction.OnSecretChanged("x".repeat(256)))
         assertTrue(model.state.value.validationErrors.isEmpty())
         model.onAction(PasswordDetailAction.OnSave)
+        runCurrent()
         assertEquals(setOf(PasswordValidationError.ServiceRequired, PasswordValidationError.InvalidWebsite),
             model.state.value.validationErrors)
     }
@@ -80,6 +82,7 @@ class PasswordViewModelTest {
         model.onAction(PasswordDetailAction.OnInitialize(null))
         model.onAction(PasswordDetailAction.OnWebsiteChanged("invalid"))
         model.onAction(PasswordDetailAction.OnSave)
+        runCurrent()
         val initial = setOf(PasswordValidationError.IdentifierRequired, PasswordValidationError.ServiceRequired,
             PasswordValidationError.SecretRequired, PasswordValidationError.InvalidWebsite)
         assertEquals(initial, model.state.value.validationErrors)
@@ -162,6 +165,7 @@ class PasswordViewModelTest {
         val model = tracked(PasswordDetailViewModel(repository, crypto))
         model.onAction(PasswordDetailAction.OnInitialize(null))
         model.onAction(PasswordDetailAction.OnSave)
+        runCurrent()
         assertTrue(model.state.value.validationErrors.isNotEmpty())
         model.onAction(PasswordDetailAction.Discard)
         assertTrue(model.state.value.validationErrors.isEmpty())
@@ -717,6 +721,9 @@ class PasswordViewModelTest {
         }
         override suspend fun get(id: String): Password? { reads++; beforeRead(); return records.value.find { it.id == id } }
         override suspend fun save(password: Password): Password {
+            // Match production validation before counting a write attempt or invoking storage hooks.
+            val errors = PasswordValidator.validate(password)
+            if (errors.isNotEmpty()) throw PasswordValidationException(errors)
             writes++
             beforeSave()
             validationFailure?.let { throw PasswordValidationException(it) }
