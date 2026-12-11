@@ -26,4 +26,5 @@ captures
 !*.xcworkspace/contents.xcworkspacedata
 **/xcshareddata/WorkspaceSettings.xcsettings
 *.md
+!/AGENTS.md
 !docs/feature-colors.md
