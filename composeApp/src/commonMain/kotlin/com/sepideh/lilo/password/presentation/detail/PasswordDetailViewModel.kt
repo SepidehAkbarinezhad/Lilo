@@ -122,12 +122,7 @@ class PasswordDetailViewModel(private val repository: PasswordRepository, privat
         val session = crypto.session.value
         if (ui.locked || ui.loading || ui.saving || ui.loadFailed) return
         if (id != null && (!session.unlocked || session.recordId != id)) return
-        val errors = PasswordValidator.validate(ui.record)
-        local.update { it.copy(validationErrors = errors, error = false, setupRequired = false) }
-        if (errors.isNotEmpty()) {
-            return
-        }
-        local.update { it.copy(saving = true, error = false, setupRequired = false) }
+        local.update { it.copy(saving = true,validationErrors = emptySet(),error = false, setupRequired = false) }
         operation = viewModelScope.launch {
             try {
                 val saved = repository.save(ui.record)
