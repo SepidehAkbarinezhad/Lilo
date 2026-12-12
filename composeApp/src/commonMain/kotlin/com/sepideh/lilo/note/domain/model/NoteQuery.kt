@@ -11,16 +11,33 @@ data class NoteQuery(val text: String = "", val groupId: Long? = null, val sort:
     val language: AppLanguage = AppLanguage.EN)
 
 fun List<Note>.matching(query: NoteQuery): List<Note> {
-    val needle = query.text.trim().normalizedForTextComparison()
+    val searchText = query.text.trim().normalizedForTextComparison()
+
     val filtered = filter { note ->
-        (query.groupId == null || (query.groupId == 0L && note.groupId == null) || note.groupId == query.groupId) &&
-            (needle.isEmpty() || note.title.trim().normalizedForTextComparison().contains(needle) ||
-                note.content.trim().normalizedForTextComparison().contains(needle))
+        val matchesGroup = when (query.groupId) {
+            null -> true
+            0L -> note.groupId == null || note.groupId == 0L
+            else -> note.groupId == query.groupId
+        }
+
+        val matchesSearch = searchText.isEmpty() ||
+                note.title.trim().normalizedForTextComparison().contains(searchText) ||
+                note.content.trim().normalizedForTextComparison().contains(searchText)
+
+        matchesGroup && matchesSearch
     }
+
     return when (query.sort) {
-        NoteSort.UPDATED -> filtered.sortedWith(compareByDescending<Note> { it.lastModifiedAt }.thenByDescending { it.id })
-        NoteSort.TITLE -> filtered.sortedWith(compareBy<Note> { titleLanguageRank(it.title, query.language) }
-            .thenBy { alphabeticalKey(it.title) }.thenBy { it.id })
+        NoteSort.UPDATED -> filtered.sortedWith(
+            compareByDescending<Note> { it.lastModifiedAt }
+                .thenByDescending { it.id }
+        )
+
+        NoteSort.TITLE -> filtered.sortedWith(
+            compareBy<Note> { titleLanguageRank(it.title, query.language) }
+                .thenBy { alphabeticalKey(it.title) }
+                .thenBy { it.id }
+        )
     }
 }
 
