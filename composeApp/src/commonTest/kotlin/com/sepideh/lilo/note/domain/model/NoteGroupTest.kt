@@ -7,24 +7,34 @@ import kotlin.test.assertFailsWith
 
 class NoteGroupTest {
 
+    private val newFaTitle = "کارهای روزانه"
+    private val newEnTitle = "daily tasks"
+    private val languageEn = AppLanguage.EN
+    private val languageFa = AppLanguage.FA
+
+    private val oldGroup = NoteGroup(
+        id = 12L,
+        titleFa = "دندان پزشکی",
+        titleEn = "Dentistry",
+        isDefault = false
+    )
+
     @Test
     fun createShouldSetPersianTitleWhenLanguageIsFa() {
-        val title = "کارهای روزانه"
-        val language = AppLanguage.FA
-        val expected = NoteGroup(titleFa = title)
 
-        val result = NoteGroup.create(title, language)
+        val expected = NoteGroup(titleFa = newFaTitle)
+
+        val result = NoteGroup.create(newFaTitle, languageFa)
 
         assertEquals(expected, result)
     }
 
     @Test
     fun createShouldSetEnglishTitleWhenLanguageIsEn() {
-        val title = "daily tasks"
-        val language = AppLanguage.EN
-        val expected = NoteGroup(titleEn = title)
 
-        val result = NoteGroup.create(title, language)
+        val expected = NoteGroup(titleEn = newEnTitle)
+
+        val result = NoteGroup.create(newEnTitle, languageEn)
 
         assertEquals(expected, result)
     }
@@ -32,20 +42,18 @@ class NoteGroupTest {
     @Test
     fun createShouldThrowExceptionWhenTitleIsEmpty() {
         val title = ""
-        val language = AppLanguage.EN
 
         assertFailsWith<IllegalArgumentException> {
-            NoteGroup.create(title, language)
+            NoteGroup.create(title, languageEn)
         }
     }
 
     @Test
     fun createShouldThrowExceptionWhenTitleIsBlank() {
         val title = " "
-        val language = AppLanguage.EN
 
         assertFailsWith<IllegalArgumentException> {
-            NoteGroup.create(title, language)
+            NoteGroup.create(title, languageEn)
         }
     }
 
@@ -53,22 +61,92 @@ class NoteGroupTest {
     @Test
     fun createShouldTrimEnglishTitle() {
         val title = " Daily tasks "
-        val language = AppLanguage.EN
         val expected = NoteGroup(titleEn = "Daily tasks")
 
-        val result = NoteGroup.create(title, language)
+        val result = NoteGroup.create(title, languageEn)
+
+        assertEquals(expected, result)
+    }
+
+    @Test
+    fun createShouldTrimPersianTitle() {
+        val title = " کارهای روزانه "
+        val expected = NoteGroup(titleFa = "کارهای روزانه")
+
+        val result = NoteGroup.create(title, languageFa)
+
+        assertEquals(expected, result)
+    }
+
+    @Test
+    fun renameShouldSetPersianTitleWhenLanguageIsFa() {
+        val expected = oldGroup.copy(titleFa = newFaTitle)
+
+        val result = oldGroup.renamed(newFaTitle, languageFa)
+
+        assertEquals(expected, result)
+    }
+
+
+    @Test
+    fun renameShouldSetEnglishTitleWhenLanguageIsEn() {
+        val expected = oldGroup.copy(titleEn = newEnTitle)
+
+        val result = oldGroup.renamed(newEnTitle, languageEn)
+
+        assertEquals(expected, result)
+    }
+
+    @Test
+    fun renameShouldThrowExceptionWhenGroupIsDefault() {
+        val defaultGroup = NoteGroup(
+            id = 12L,
+            titleFa = "دندان پزشکی",
+            titleEn = "Dentistry",
+            isDefault = true
+        )
+
+        assertFailsWith<IllegalArgumentException> {
+            defaultGroup.renamed(newEnTitle, languageEn)
+        }
+
+    }
+
+    @Test
+    fun renameShouldThrowExceptionWhenTitleIsEmpty() {
+        val title = ""
+
+        assertFailsWith<IllegalArgumentException> {
+            oldGroup.renamed(title, languageEn)
+        }
+    }
+
+    @Test
+    fun renameShouldThrowExceptionWhenTitleIsBlank() {
+        val title = " "
+
+        assertFailsWith<IllegalArgumentException> {
+            oldGroup.renamed(title, languageEn)
+        }
+    }
+
+    @Test
+    fun renameShouldTrimEnglishTitle() {
+        val title = " Daily tasks "
+        val expected = oldGroup.copy(titleEn = "Daily tasks")
+
+        val result = oldGroup.renamed(title, languageEn)
 
         assertEquals(expected, result)
 
     }
 
     @Test
-    fun createShouldTrimPersianTitle() {
+    fun renameShouldTrimPersianTitle() {
         val title = " کارهای روزانه "
-        val language = AppLanguage.FA
-        val expected = NoteGroup(titleFa = "کارهای روزانه")
+        val expected = oldGroup.copy(titleFa = "کارهای روزانه")
 
-        val result = NoteGroup.create(title, language)
+        val result = oldGroup.renamed(title, languageFa)
 
         assertEquals(expected, result)
 
