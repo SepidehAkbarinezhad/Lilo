@@ -1,6 +1,7 @@
 package com.sepideh.lilo.note.domain.model
 
 import com.sepideh.lilo.core.domain.format.alphabeticalKey
+import com.sepideh.lilo.core.domain.format.normalizedForTextComparison
 import com.sepideh.lilo.core.domain.model.AppLanguage
 
 enum class NoteSort { UPDATED, TITLE }
@@ -9,13 +10,12 @@ enum class NoteSort { UPDATED, TITLE }
 data class NoteQuery(val text: String = "", val groupId: Long? = null, val sort: NoteSort = NoteSort.UPDATED,
     val language: AppLanguage = AppLanguage.EN)
 
-private fun normalized(text: String) = text.trim().lowercase().replace('ي', 'ی').replace('ك', 'ک')
-
 fun List<Note>.matching(query: NoteQuery): List<Note> {
-    val needle = normalized(query.text)
+    val needle = query.text.trim().normalizedForTextComparison()
     val filtered = filter { note ->
         (query.groupId == null || (query.groupId == 0L && note.groupId == null) || note.groupId == query.groupId) &&
-            (needle.isEmpty() || normalized(note.title).contains(needle) || normalized(note.content).contains(needle))
+            (needle.isEmpty() || note.title.trim().normalizedForTextComparison().contains(needle) ||
+                note.content.trim().normalizedForTextComparison().contains(needle))
     }
     return when (query.sort) {
         NoteSort.UPDATED -> filtered.sortedWith(compareByDescending<Note> { it.lastModifiedAt }.thenByDescending { it.id })

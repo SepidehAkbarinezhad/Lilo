@@ -1,5 +1,7 @@
 package com.sepideh.lilo.task.domain.model
 
+import com.sepideh.lilo.core.domain.format.normalizedForTextComparison
+
 enum class TaskSort { PRIORITY, REMINDER_DATE }
 
 data class TaskQuery(
@@ -12,12 +14,13 @@ data class TaskQuery(
 
 /** An empty selection means no restriction, including after Reset. */
 fun List<Task>.matching(query: TaskQuery): List<Task> {
-    val text = query.text.trim()
+    val text = query.text.trim().normalizedForTextComparison()
     val filtered = filter { task ->
         (query.groupId == null || task.groupId == query.groupId) &&
             (query.completed.isEmpty() || task.done in query.completed) &&
             (query.priorities.isEmpty() || TaskPriority.fromId(task.priority) in query.priorities) &&
-            (text.isEmpty() || task.title.contains(text, true) || task.description.contains(text, true))
+            (text.isEmpty() || task.title.normalizedForTextComparison().contains(text, ignoreCase = true) ||
+                task.description.normalizedForTextComparison().contains(text, ignoreCase = true))
     }
     return when (query.sort) {
         TaskSort.PRIORITY -> filtered.sortedWith(compareBy<Task> { TaskPriority.fromId(it.priority).rank }.thenByDescending { it.createdAt }.thenBy { it.id })
