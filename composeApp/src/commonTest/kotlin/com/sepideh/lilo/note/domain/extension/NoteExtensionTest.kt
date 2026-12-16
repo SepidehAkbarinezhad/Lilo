@@ -1,6 +1,5 @@
 package com.sepideh.lilo.note.domain.extension
 
-import com.sepideh.lilo.core.domain.extension.matching
 import com.sepideh.lilo.core.domain.model.AppLanguage
 import com.sepideh.lilo.note.domain.model.Note
 import com.sepideh.lilo.note.domain.model.NoteQuery

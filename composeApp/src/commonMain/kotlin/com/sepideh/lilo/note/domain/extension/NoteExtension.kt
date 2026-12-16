@@ -1,4 +1,4 @@
-package com.sepideh.lilo.core.domain.extension
+package com.sepideh.lilo.note.domain.extension
 
 import com.sepideh.lilo.core.domain.format.alphabeticalKey
 import com.sepideh.lilo.core.domain.format.normalizedForTextComparison

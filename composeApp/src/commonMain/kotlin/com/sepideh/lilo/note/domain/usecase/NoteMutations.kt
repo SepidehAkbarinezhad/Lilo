@@ -29,12 +29,14 @@ class NoteMutations(
         withContext(NonCancellable) {
             val saved = try {
                 val returnedId = repository.upsertNote(updated)
-                updated.copy(id = if (updated.id == 0L) returnedId else updated.id)
+                updated.copy(id = returnedId)
             } catch (failure: Throwable) {
                 // New files must not be orphaned when the database write fails or is cancelled.
                 imported?.let { removeBestEffort(it) }
                 throw failure
             }
+            // After a successful save, delete old image files that are
+            // no longer referenced by the updated note.
             removeBestEffort(original?.imageNames.orEmpty() - saved.imageNames.toSet())
             saved
         }

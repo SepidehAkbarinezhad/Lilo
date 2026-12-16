@@ -1,6 +1,10 @@
 package com.sepideh.lilo.core.domain.images
 
-/** An opaque native picker reference. Only the platform implementation interprets its location. */
+/**
+ * Represents the source of an image selected by the user
+ * before importing it into the app's private storage.
+ * The location is interpreted by the platform-specific implementation.
+ */
 data class ImageSource(val location: String)
 
 /** Private image storage, independent of the feature that owns the attachment records. */
