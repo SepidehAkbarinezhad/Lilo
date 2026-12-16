@@ -26,6 +26,9 @@ koin="4.1.1"
 androidx-annotation="1.9.1"
 kotlinx-datetime="0.7.1"
 kotlinx-coroutines="1.9.0"
+# Match Kotlin 2.3.10 and coroutines 1.10.2 already resolved by the app.
+mokkery = "3.2.0"
+turbine = "1.2.1"
 accompanist-systemuicontroller="0.34.0"
 persian-date-picker = "0.0.15"
 persian-date = "0.2.3"
@@ -42,6 +45,7 @@ firebaseCommonKtx = "22.0.1"
 [libraries]
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }
+turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 kotlin-test-junit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
@@ -91,6 +95,7 @@ composeMultiplatform = { id = "org.jetbrains.compose", version.ref = "compose-mu
 composeCompiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 kotlinSerialization = {id = "org.jetbrains.kotlin.plugin.serialization",version.ref="kotlin"}
+mokkery = { id = "dev.mokkery", version.ref = "mokkery" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 room = { id = "androidx.room", version.ref = "androidx-room" }
 firebase = { id = "com.google.gms.google-services", version.ref = "google-services" }

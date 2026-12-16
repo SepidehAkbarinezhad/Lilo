@@ -8,6 +8,7 @@ plugins {
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.kotlinSerialization)
+    alias(libs.plugins.mokkery)
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
     alias(libs.plugins.firebase)
@@ -36,6 +37,7 @@ kotlin {
         commonTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.turbine)
         }
         androidInstrumentedTest.dependencies {
             implementation(libs.androidx.test.junit)
