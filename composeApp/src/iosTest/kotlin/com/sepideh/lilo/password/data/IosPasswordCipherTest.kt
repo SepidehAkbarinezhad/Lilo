@@ -10,8 +10,8 @@ class IosPasswordCipherTest {
         val aad = "lilo-password-v1:record-1".encodeToByteArray()
         val wrappedKey = ByteArray(256) // Cipher-only test; no Keychain authentication simulated.
         val plain = "private فارسی".encodeToByteArray()
-        val first = IosPasswordCipher.encrypt(key, plain, aad, wrappedKey)
-        val second = IosPasswordCipher.encrypt(key, plain, aad, wrappedKey)
+        val first = IosPasswordCipher.encrypt(key, plain, aad, wrappedKey, PasswordWrappingKeyId.IOS_RSA_V1)
+        val second = IosPasswordCipher.encrypt(key, plain, aad, wrappedKey, PasswordWrappingKeyId.IOS_RSA_V1)
         assertEquals(PasswordEncryptionFormat.IOS_AES_CBC_HMAC_RSA_OAEP, first.format)
         assertContentEquals(plain, IosPasswordCipher.decrypt(key, first, aad))
         assertFalse(first.nonce.contentEquals(second.nonce))

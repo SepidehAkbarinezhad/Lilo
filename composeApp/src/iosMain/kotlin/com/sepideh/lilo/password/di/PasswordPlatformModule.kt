@@ -15,7 +15,7 @@ import org.koin.dsl.module
 
 actual fun passwordPlatformModule() = module {
     single<PasswordClipboard> { IosPasswordClipboard() }
-    single<VaultCrypto> { IosVaultCrypto() }
+    single<VaultCrypto> { IosVaultCrypto(get()) }
     single { Room.databaseBuilder<PasswordDatabase>(name = passwordDirectory() + "/passwords.db", factory = { PasswordDbConstructor.initialize() })
         .addMigrations(PASSWORD_MIGRATION_1_2)
         .addCallback(com.sepideh.lilo.password.data.local.PasswordDefaultsCallback).setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(Dispatchers.Default).build() }

@@ -2,8 +2,7 @@ package com.sepideh.lilo.password.data
 
 import com.sepideh.lilo.password.domain.crypto.SealedPassword
 import com.sepideh.lilo.password.domain.crypto.PasswordUnlockRequest
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import com.sepideh.lilo.password.data.local.PasswordDao
 import com.sepideh.lilo.password.domain.crypto.UnlockResult
 import com.sepideh.lilo.password.domain.crypto.VaultKeyUnavailableException
 import kotlinx.cinterop.*
@@ -47,12 +46,8 @@ fun passwordDirectory(): String {
     val root = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, true).first() as String
     val path = "$root/LiloPasswords"
     check(manager.createDirectoryAtPath(path, true, mapOf(NSFileProtectionKey to NSFileProtectionComplete), null))
-    val marker = "$path/install.marker"
-    if (!manager.fileExistsAtPath(marker)) {
-        // Keychain can outlive uninstall; a fresh local install must not reuse the old key.
-        withDictionary(IosRecordKeys.query()) { SecItemDelete(it) }
-        check(manager.createFileAtPath(marker, NSData(), null))
-    }
+    // Keychain can outlive local files. Missing install.marker is not proof of a
+    // fresh install and must never authorize key deletion. Old markers are unused.
     check(NSURL.fileURLWithPath(path).setResourceValue(true, NSURLIsExcludedFromBackupKey, null))
     return path
 }
@@ -85,8 +80,8 @@ internal suspend fun awaitPasswordForeground(
 }
 
 @OptIn(ExperimentalForeignApi::class)
-class IosVaultCrypto : SessionVaultCrypto() {
-    private val writes = Mutex()
+class IosVaultCrypto(dao: PasswordDao) : SessionVaultCrypto() {
+    private val keys = IosRecordKeys(dao)
     private var authentication: LAContext? = null
     private var attempt = 0
     private var foreground: CompletableDeferred<Boolean>? = null
@@ -113,7 +108,7 @@ class IosVaultCrypto : SessionVaultCrypto() {
             IosPasswordCipher.validateRecord(request.sealed)
             passwordDirectory()
             val key = withContext(Dispatchers.Default) {
-                val bytes = IosRecordKeys.unwrap(request.sealed.wrappedKey, context, reason)
+                val bytes = keys.unwrap(request.sealed.wrappedKey, request.sealed.wrappingKeyId, context, reason)
                 bytes?.also { pendingKey = it; require(it.size == 64) }
             }
             pendingKey = key
@@ -137,15 +132,25 @@ class IosVaultCrypto : SessionVaultCrypto() {
         }
     }
 
-    override suspend fun seal(plaintext: ByteArray, recordId: String): SealedPassword = withContext(Dispatchers.Default) {
-        writes.withLock {
-            require(recordId.isNotBlank())
-            val key = randomBytes(64)
-            try {
-                val wrapped = IosRecordKeys.wrap(key)
-                IosPasswordCipher.encrypt(key, plaintext, passwordAad(recordId), wrapped)
-            } finally { key.fill(0) }
-        }
+    override suspend fun seal(plaintext: ByteArray, recordId: String): SealedPassword =
+        seal(plaintext, recordId, PasswordWrappingKeyId.IOS_RSA_V1, allowCreation = true)
+
+    override suspend fun seal(plaintext: ByteArray, recordId: String, wrappingKeyId: String): SealedPassword =
+        seal(plaintext, recordId, wrappingKeyId, allowCreation = false)
+
+    private suspend fun seal(
+        plaintext: ByteArray,
+        recordId: String,
+        wrappingKeyId: String,
+        allowCreation: Boolean,
+    ): SealedPassword = withContext(Dispatchers.Default) {
+        require(recordId.isNotBlank())
+        IosPasswordCipher.validateWrappingKeyId(wrappingKeyId)
+        val key = randomBytes(64)
+        try {
+            val wrapped = keys.wrap(key, wrappingKeyId, allowCreation)
+            IosPasswordCipher.encrypt(key, plaintext, passwordAad(recordId), wrapped, wrappingKeyId)
+        } finally { key.fill(0) }
     }
 
     override suspend fun decrypt(key: ByteArray, record: SealedPassword, aad: ByteArray): ByteArray =

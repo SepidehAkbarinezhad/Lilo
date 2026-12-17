@@ -12,17 +12,21 @@ import platform.Security.*
 internal object IosPasswordCipher {
     // CommonCrypto's public KMP APIs provide AES-CBC and HMAC. Encrypt-then-MAC authenticates
     // the versioned record ID, IV and ciphertext before any plaintext is decrypted.
-    suspend fun encrypt(key: ByteArray, plaintext: ByteArray, aad: ByteArray, wrappedKey: ByteArray): SealedPassword = withContext(Dispatchers.Default) {
+    suspend fun encrypt(key: ByteArray, plaintext: ByteArray, aad: ByteArray, wrappedKey: ByteArray, wrappingKeyId: String): SealedPassword = withContext(Dispatchers.Default) {
+        validateWrappingKeyId(wrappingKeyId)
         require(key.size == 64)
         require(wrappedKey.size == 256)
         val iv = randomBytes(16)
         val cipher = aes(kCCEncrypt, key, iv, plaintext)
         SealedPassword(PasswordEncryptionFormat.IOS_AES_CBC_HMAC_RSA_OAEP, iv, cipher + mac(key, aad + iv + cipher), wrappedKey,
-            wrappingKeyId = PasswordWrappingKeyId.IOS_RSA_V1)
+            wrappingKeyId = wrappingKeyId)
+    }
+    fun validateWrappingKeyId(wrappingKeyId: String) {
+        if (wrappingKeyId != PasswordWrappingKeyId.IOS_RSA_V1) throw VaultKeyUnavailableException()
     }
     fun validateRecord(record: SealedPassword) {
         require(record.format == PasswordEncryptionFormat.IOS_AES_CBC_HMAC_RSA_OAEP) { "Unsupported password format" }
-        if (record.wrappingKeyId != PasswordWrappingKeyId.IOS_RSA_V1) throw VaultKeyUnavailableException()
+        validateWrappingKeyId(record.wrappingKeyId)
         require(record.wrappedKey.size == 256 && record.nonce.size == 16 &&
             record.ciphertext.size >= 48 && (record.ciphertext.size - 32) % 16 == 0) {
             "Malformed password envelope"
