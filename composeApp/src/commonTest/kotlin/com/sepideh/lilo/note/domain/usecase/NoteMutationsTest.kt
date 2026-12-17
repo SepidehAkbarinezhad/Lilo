@@ -7,6 +7,15 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import dev.mokkery.mock
+import dev.mokkery.everySuspend
+import dev.mokkery.verifySuspend
+import dev.mokkery.matcher.any
+import dev.mokkery.answering.returns
+import dev.mokkery.answering.throws
+import com.sepideh.lilo.note.domain.repository.NoteRepository
+import com.sepideh.lilo.core.domain.images.ImageStore
+import dev.mokkery.verify.VerifyMode.Companion.exhaustiveOrder
 
 class NoteMutationsTest {
 
@@ -217,6 +226,115 @@ class NoteMutationsTest {
         // Verify that newly imported images are removed
         // while existing images remain untouched.
         assertEquals(expected = initialImages, actual = imageStore.getStoredImages())
+    }
+
+    @Test
+    fun saveShouldRemoveNewImagesWhenPersistenceFailsWithMock() = runTest {
+
+        // Arrange
+        val repository = mock<NoteRepository>()
+        val imageStore = mock<ImageStore>()
+
+        val noteMutations = NoteMutations(
+            repository = repository,
+            imageStore = imageStore,
+            now = now
+        )
+
+        val note = Note(title = "خرید آخر هفته")
+        val newImages = listOf(ImageSource("image.jpg"))
+        val importedImages = listOf("image_1.jpg")
+        val failure = IllegalStateException("Database save failed")
+
+        everySuspend {
+            imageStore.importImages(newImages)
+        } returns importedImages
+
+        everySuspend {
+            repository.upsertNote(any())
+        } throws failure
+
+        everySuspend {
+            imageStore.removeImages(any())
+        } returns Unit
+
+        // Act
+        val exception = assertFailsWith<IllegalStateException> {
+            noteMutations.save(
+                note = note,
+                selectedImages = newImages
+            )
+        }
+
+        // Assert
+        assertEquals(failure.message, exception.message)
+
+        verifySuspend(exhaustiveOrder) {
+            imageStore.importImages(newImages)
+            repository.upsertNote(any())
+            imageStore.removeImages(importedImages)
+        }
+    }
+
+    @Test
+    fun saveShouldReturnNoteWhenImageCleanupFailedWithMock() = runTest {
+
+        // Arrange
+        val repository = mock<NoteRepository>()
+        val imageStore = mock<ImageStore>()
+
+        currentTime = 7000L
+
+        val noteMutations = NoteMutations(
+            repository = repository,
+            imageStore = imageStore,
+            now = now
+        )
+        val original = Note(
+            id = 2L,
+            title = "موسیقی",
+            content = "تمرین هارمونیکا",
+            groupId = 2L,
+            createdAt = 3000L,
+            updatedAt = 4000L,
+            imageNames = listOf("music.jpg")
+        )
+
+        // Simulate removing the existing image in the UI.
+        val note = original.copy(
+            imageNames = emptyList()
+        )
+
+
+        val expected = note.copy(
+            updatedAt = currentTime
+        )
+
+        everySuspend {
+            repository.getNoteById(2L)
+        } returns original
+
+
+        everySuspend {
+            repository.upsertNote(expected)
+        } returns 2L
+
+        everySuspend {
+            imageStore.removeImages(any())
+        } throws IllegalStateException("Image cleanup failed")
+
+
+        // Act
+        val result = noteMutations.save(note)
+
+        // Assert
+        assertEquals(expected, result)
+
+        verifySuspend(exhaustiveOrder) {
+            repository.getNoteById(2L)
+            repository.upsertNote(expected)
+            imageStore.removeImages(listOf("music.jpg"))
+        }
     }
 }
 
