@@ -5,7 +5,7 @@ import com.sepideh.lilo.backup.domain.usecase.FetchBackupCount
 import com.sepideh.lilo.note.data.local.room.NoteDao
 import com.sepideh.lilo.note.data.repository.NoteRepositoryImpl
 import com.sepideh.lilo.password.data.PasswordRepositoryImpl
-import com.sepideh.lilo.password.data.local.PasswordDao
+import com.sepideh.lilo.password.data.local.dao.PasswordDao
 import com.sepideh.lilo.password.domain.crypto.VaultCrypto
 import com.sepideh.lilo.password.domain.repository.PasswordServiceRepository
 import com.sepideh.lilo.task.data.local.room.TaskDao

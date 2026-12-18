@@ -11,7 +11,9 @@ import com.sepideh.lilo.password.domain.repository.PasswordServiceRepository
 import com.sepideh.lilo.password.domain.crypto.SealedPassword
 import com.sepideh.lilo.password.domain.crypto.VaultLockedException
 
-import com.sepideh.lilo.password.data.local.*
+import com.sepideh.lilo.password.data.local.dao.PasswordDao
+import com.sepideh.lilo.password.data.local.dao.PasswordMetadata
+import com.sepideh.lilo.password.data.local.entity.PasswordEntity
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlin.test.*
@@ -272,6 +274,9 @@ class PasswordRepositoryTest {
         override suspend fun get(id: String): PasswordEntity? { beforeRead(); return rows[id] }
         override suspend fun hasWrappingKeyReferences(wrappingKeyId: String): Boolean =
             rows.values.any { it.wrappingKeyId == wrappingKeyId }
+        override suspend fun isCurrentWriter(wrappingKeyId: String): Boolean =
+            wrappingKeyId == PasswordWrappingKeyId.ANDROID_RSA_V2 || wrappingKeyId == PasswordWrappingKeyId.IOS_RSA_V1
+
         override suspend fun updateWrappingKey(
             id: String,
             expectedWrappingKeyId: String,

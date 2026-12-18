@@ -6,13 +6,13 @@ import com.sepideh.lilo.password.domain.repository.PasswordServiceRepository
 import com.sepideh.lilo.password.domain.crypto.PasswordUnlockRequest
 import com.sepideh.lilo.password.domain.crypto.SealedPassword
 import com.sepideh.lilo.password.domain.crypto.VaultCrypto
+import com.sepideh.lilo.password.domain.crypto.VaultKeyUnavailableException
 import com.sepideh.lilo.password.domain.crypto.VaultLockedException
 import com.sepideh.lilo.password.domain.crypto.VaultSession
 import com.sepideh.lilo.password.domain.model.normalizePasswordWebsite
 import com.sepideh.lilo.password.domain.validation.PasswordValidationException
 import com.sepideh.lilo.password.domain.validation.PasswordValidator
 
-import com.sepideh.lilo.password.data.local.*
 import com.sepideh.lilo.password.data.local.dao.PasswordDao
 import com.sepideh.lilo.password.data.local.entity.PasswordEntity
 import kotlinx.coroutines.CancellationException
@@ -87,21 +87,30 @@ class PasswordRepositoryImpl(private val dao: PasswordDao, private val crypto: V
             val saved = password.copy(id = previous?.id ?: Uuid.random().toString(), title = password.title.trim(),
                 username = password.username.trim(), website = website, serviceName = "", serviceNameFa = "",
                 createdAt = previous?.createdAt?.takeIf { it != 0L } ?: password.createdAt.takeIf { it != 0L } ?: now, updatedAt = now)
-            val bytes = saved.secret.encodeToByteArray(throwOnInvalidSequence = true)
-            val sealed = try {
-                // Editing preserves the referenced key. Opportunistic migration belongs to
-                // a separate, action-independent unlock flow, not this save operation.
-                if (previous == null) crypto.seal(bytes, saved.id)
-                else crypto.seal(bytes, saved.id, previous.wrappingKeyId)
-            } finally { bytes.fill(0) }
-            // Backgrounding or reauthentication during encryption invalidates this save.
-            requireCurrentSession(session)
-            dao.saveWithService(PasswordEntity(saved.id, sealed.format, sealed.nonce, sealed.ciphertext, sealed.wrappedKey,
-                saved.title, saved.username, saved.website, saved.createdAt, saved.updatedAt, saved.serviceId,
-                saved.notes, wrappingKeyId = sealed.wrappingKeyId))
-            requireCurrentSession(session)
-            saved
+            // Retry a new save once if its writer rotated between sealing and commit.
+            repeat(2) {
+                requireCurrentSession(session)
+                val row = sealForSave(saved, previous?.wrappingKeyId)
+                requireCurrentSession(session)
+                if (previous != null) dao.saveWithService(row)
+                else if (!dao.saveNewIfCurrent(row)) return@repeat
+                requireCurrentSession(session)
+                return@withLock saved
+            }
+            throw VaultKeyUnavailableException()
         }
+    }
+
+    private suspend fun sealForSave(saved: Password, previousKeyId: String?): PasswordEntity {
+        val bytes = saved.secret.encodeToByteArray(throwOnInvalidSequence = true)
+        val sealed = try {
+            // Edits stay pinned to the current record's key, including retired generations.
+            if (previousKeyId == null) crypto.seal(bytes, saved.id)
+            else crypto.seal(bytes, saved.id, previousKeyId)
+        } finally { bytes.fill(0) }
+        return PasswordEntity(saved.id, sealed.format, sealed.nonce, sealed.ciphertext, sealed.wrappedKey,
+            saved.title, saved.username, saved.website, saved.createdAt, saved.updatedAt, saved.serviceId,
+            saved.notes, wrappingKeyId = sealed.wrappingKeyId)
     }
 
     private suspend fun tryMigrateWrappingKey(row: PasswordEntity, session: VaultSession) {

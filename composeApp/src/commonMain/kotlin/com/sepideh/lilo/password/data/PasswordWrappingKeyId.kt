@@ -1,5 +1,8 @@
 package com.sepideh.lilo.password.data
 
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
+
 /**
  * RSA key identifiers used as Android Keystore aliases
  * and iOS private-key Keychain application tags. iOS public keys use
@@ -22,4 +25,14 @@ internal object PasswordWrappingKeyId {
     // private-key retrieval. Keep existing keys and their ACLs unchanged. Public
     // items use the same accessibility without userPresence or synchronization.
     const val IOS_RSA_V1 = "com.sepideh.lilo.passwords.reader.rsa.v1"
+
+    // This namespace is reserved for catalog-backed keys on both platforms.
+    const val GENERATED_PREFIX = "com.sepideh.lilo.passwords.rsa."
+    private val uuidV4 = Regex("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
+
+    @OptIn(ExperimentalUuidApi::class)
+    fun newGeneration(): String = GENERATED_PREFIX + Uuid.random().toString()
+
+    fun isGenerated(id: String): Boolean =
+        id.startsWith(GENERATED_PREFIX) && uuidV4.matches(id.removePrefix(GENERATED_PREFIX))
 }

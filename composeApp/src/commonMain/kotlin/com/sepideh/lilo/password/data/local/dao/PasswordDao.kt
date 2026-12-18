@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import com.sepideh.lilo.password.data.PasswordWrappingKeyId
 import com.sepideh.lilo.password.data.local.entity.PasswordEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -11,6 +12,15 @@ data class PasswordMetadata(
     val id: String, val title: String, val username: String, val website: String,
     val createdAt: Long, val updatedAt: Long, val serviceId: String?,
 )
+
+// During platform rollout the existing sealers still return fixed IDs. Their writes are
+// valid only before this installation publishes its first generated key.
+private const val CURRENT_WRITER = """
+    EXISTS(SELECT 1 FROM password_wrapping_keys WHERE activeSlot = 1 AND wrappingKeyId = :wrappingKeyId)
+    OR (:wrappingKeyId IN ('${PasswordWrappingKeyId.ANDROID_RSA_V2}', '${PasswordWrappingKeyId.IOS_RSA_V1}')
+        AND NOT EXISTS(SELECT 1 FROM password_wrapping_keys)
+        AND NOT EXISTS(SELECT 1 FROM passwords WHERE wrappingKeyId GLOB '${PasswordWrappingKeyId.GENERATED_PREFIX}*'))
+"""
 
 @Dao
 interface PasswordDao {
@@ -29,7 +39,7 @@ interface PasswordDao {
         UPDATE passwords SET wrappedKey = :wrappedKey, wrappingKeyId = :wrappingKeyId
         WHERE id = :id AND wrappingKeyId = :expectedWrappingKeyId AND wrappedKey = :expectedWrappedKey
             AND nonce = :expectedNonce AND ciphertext = :expectedCiphertext
-            AND format = :expectedFormat AND updatedAt = :expectedUpdatedAt
+            AND format = :expectedFormat AND updatedAt = :expectedUpdatedAt AND ($CURRENT_WRITER)
     """)
     suspend fun updateWrappingKey(
         id: String,
@@ -49,5 +59,15 @@ interface PasswordDao {
         require(record.serviceId != null && serviceExists(record.serviceId) == 1)
         save(record)
     }
+    @Query("SELECT $CURRENT_WRITER")
+    suspend fun isCurrentWriter(wrappingKeyId: String): Boolean
+
+    /** A rotation after sealing discards the envelope before any password data is written. */
+    @Transaction suspend fun saveNewIfCurrent(record: PasswordEntity): Boolean {
+        if (!isCurrentWriter(record.wrappingKeyId)) return false
+        saveWithService(record)
+        return true
+    }
+
     @Query("DELETE FROM passwords WHERE id = :id") suspend fun delete(id: String)
 }

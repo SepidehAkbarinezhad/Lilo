@@ -7,11 +7,12 @@ import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Transaction
+import com.sepideh.lilo.password.data.PasswordWrappingKeyId
 
 @Entity(tableName = "password_wrapping_keys", indices = [Index(value = ["activeSlot"], unique = true)])
 internal class PasswordWrappingKeyEntity(
     @PrimaryKey val wrappingKeyId: String,
-    // Stable storage codes: 1 = Android timed authentication, 2 = iOS user presence.
+    // Persisted WrappingKeyPolicy.code, independent of the key identity.
     val policyId: Int,
     val publicKeySha256: ByteArray,
     // SQLite permits multiple NULLs in a unique index. Only the current writer occupies slot 1.
@@ -35,12 +36,15 @@ internal abstract class PasswordWrappingKeyDao {
     @Query("SELECT EXISTS(SELECT 1 FROM password_wrapping_keys)")
     protected abstract suspend fun hasEntries(): Boolean
 
+    @Query("SELECT EXISTS(SELECT 1 FROM passwords WHERE wrappingKeyId GLOB '${PasswordWrappingKeyId.GENERATED_PREFIX}*')")
+    protected abstract suspend fun hasGeneratedReferences(): Boolean
+
     @Transaction
     open suspend fun active(): PasswordWrappingKeyEntity? {
         val key = selected()
         // If records exist but none is active, the catalog is inconsistent
         // and an exception is thrown.
-        check(key != null || !hasEntries()) { "Wrapping key catalog has no active key" }
+        check(key != null || (!hasEntries() && !hasGeneratedReferences())) { "Wrapping key catalog has no active key" }
         return key
     }
 
