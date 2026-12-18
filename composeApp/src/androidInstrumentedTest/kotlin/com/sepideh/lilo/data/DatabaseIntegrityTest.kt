@@ -16,6 +16,8 @@ import com.sepideh.lilo.task.domain.model.Task
 import com.sepideh.lilo.note.data.local.room.*
 import com.sepideh.lilo.password.data.local.*
 import com.sepideh.lilo.core.domain.validation.DuplicateNameException
+import com.sepideh.lilo.password.data.local.entity.PasswordEntity
+import com.sepideh.lilo.password.data.local.entity.PasswordServiceEntity
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import org.junit.Test
@@ -119,9 +121,18 @@ class DatabaseIntegrityTest {
         try {
             assertEquals(7, db.services().observe().first().size)
             db.services().insertUnique(PasswordServiceEntity("custom", "Custom", "custom", false))
-            val record = PasswordEntity("credential", PasswordEncryptionFormat.ANDROID_AES_GCM_RSA_OAEP, byteArrayOf(1), byteArrayOf(2, 3),
-                wrappedKey = byteArrayOf(4), title = "Mail", createdAt = 10, updatedAt = 20, serviceId = "custom",
-                notes = "Plain note")
+            val record = PasswordEntity(
+                "credential",
+                PasswordEncryptionFormat.ANDROID_AES_GCM_RSA_OAEP,
+                byteArrayOf(1),
+                byteArrayOf(2, 3),
+                wrappedKey = byteArrayOf(4),
+                title = "Mail",
+                createdAt = 10,
+                updatedAt = 20,
+                serviceId = "custom",
+                notes = "Plain note"
+            )
             db.passwords().saveWithService(record)
             assertFails { db.passwords().save(record.copy(id = "orphan", serviceId = "missing")) }
             assertFails { db.services().delete("custom", "missing") }

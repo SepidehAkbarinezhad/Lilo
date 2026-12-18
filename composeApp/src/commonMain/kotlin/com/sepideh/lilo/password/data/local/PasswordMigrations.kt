@@ -18,5 +18,18 @@ internal val PASSWORD_MIGRATION_1_2 = object : Migration(1, 2) {
             UPDATE passwords SET wrappingKeyId = '${PasswordWrappingKeyId.IOS_RSA_V1}'
             WHERE format = ${PasswordEncryptionFormat.IOS_AES_CBC_HMAC_RSA_OAEP}
         """.trimIndent())
+        // Historical keys remain resolvable by their fixed IDs. The catalog starts empty.
+        connection.execSQL("""
+            CREATE TABLE password_wrapping_keys (
+                wrappingKeyId TEXT NOT NULL PRIMARY KEY,
+                policyId INTEGER NOT NULL,
+                publicKeySha256 BLOB NOT NULL,
+                activeSlot INTEGER
+            )
+        """.trimIndent())
+        connection.execSQL("""
+            CREATE UNIQUE INDEX index_password_wrapping_keys_activeSlot
+            ON password_wrapping_keys(activeSlot)
+        """.trimIndent())
     }
 }

@@ -6,6 +6,8 @@ import com.sepideh.lilo.password.domain.repository.PasswordServiceRepository
 import com.sepideh.lilo.password.data.local.*
 import kotlinx.coroutines.flow.map
 import com.sepideh.lilo.core.domain.validation.requireShortNameLength
+import com.sepideh.lilo.password.data.local.dao.PasswordServiceDao
+import com.sepideh.lilo.password.data.local.entity.PasswordServiceEntity
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 

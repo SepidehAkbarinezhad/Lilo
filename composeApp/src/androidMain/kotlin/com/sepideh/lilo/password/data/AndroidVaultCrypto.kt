@@ -1,6 +1,5 @@
 package com.sepideh.lilo.password.data
 
-import com.sepideh.lilo.password.data.local.PasswordDao
 import com.sepideh.lilo.password.domain.crypto.DeviceLockRequiredException
 import com.sepideh.lilo.password.domain.crypto.PasswordUnlockRequest
 import com.sepideh.lilo.password.domain.crypto.SealedPassword
@@ -15,6 +14,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
 import android.security.keystore.UserNotAuthenticatedException
+import com.sepideh.lilo.password.data.local.dao.PasswordDao
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
