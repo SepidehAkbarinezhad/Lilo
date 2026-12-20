@@ -16,6 +16,7 @@ import dev.mokkery.answering.throws
 import com.sepideh.lilo.note.domain.repository.NoteRepository
 import com.sepideh.lilo.core.domain.images.ImageStore
 import dev.mokkery.verify.VerifyMode.Companion.exhaustiveOrder
+import kotlin.IllegalStateException
 
 class NoteMutationsTest {
 
@@ -199,7 +200,7 @@ class NoteMutationsTest {
     fun saveShouldRemoveNewImagesWhenPersistenceFails() = runTest {
 
         repository.shouldFailOnSave = true
-        val  initialImages = listOf("kotlin.jpg", "testing.jpg")
+        val initialImages = listOf("kotlin.jpg", "testing.jpg")
         val imageStore = FakeImageStore(
             initialImages = initialImages
         )
@@ -291,10 +292,10 @@ class NoteMutationsTest {
             now = now
         )
         val original = Note(
-            id = 2L,
+            id = 1L,
             title = "موسیقی",
             content = "تمرین هارمونیکا",
-            groupId = 2L,
+            groupId = 1L,
             createdAt = 3000L,
             updatedAt = 4000L,
             imageNames = listOf("music.jpg")
@@ -311,13 +312,13 @@ class NoteMutationsTest {
         )
 
         everySuspend {
-            repository.getNoteById(2L)
+            repository.getNoteById(1L)
         } returns original
 
 
         everySuspend {
             repository.upsertNote(expected)
-        } returns 2L
+        } returns 1L
 
         everySuspend {
             imageStore.removeImages(any())
@@ -331,8 +332,133 @@ class NoteMutationsTest {
         assertEquals(expected, result)
 
         verifySuspend(exhaustiveOrder) {
-            repository.getNoteById(2L)
+            repository.getNoteById(1L)
             repository.upsertNote(expected)
+            imageStore.removeImages(listOf("music.jpg"))
+        }
+    }
+
+    @Test
+    fun deleteShouldRemoveNoteAndItsImages() = runTest {
+
+        val original = Note(
+            id = 1L,
+            title = "موسیقی",
+            content = "تمرین هارمونیکا",
+            groupId = 2L,
+            createdAt = 3000L,
+            updatedAt = 4000L,
+            imageNames = listOf("music.jpg")
+        )
+
+        val repository = mock<NoteRepository>()
+        val imageStore = mock<ImageStore>()
+        val noteMutations =
+            NoteMutations(repository = repository, imageStore = imageStore, now = now)
+
+        everySuspend {
+            repository.getNoteById(original.id)
+        } returns original
+
+        everySuspend { repository.deleteNote(1L) } returns Unit
+        everySuspend { imageStore.removeImages(original.imageNames) } returns Unit
+
+        noteMutations.delete(1L)
+
+        verifySuspend(exhaustiveOrder) {
+            repository.getNoteById(1L)
+            repository.deleteNote(1L)
+            imageStore.removeImages(original.imageNames)
+        }
+    }
+
+    @Test
+    fun deleteShouldDoNothingWhenNoteNotFound() = runTest {
+
+        val repository = mock<NoteRepository>()
+        val imageStore = mock<ImageStore>()
+        val noteMutations =
+            NoteMutations(repository = repository, imageStore = imageStore, now = now)
+
+        everySuspend {
+            repository.getNoteById(1L)
+        } returns null
+
+       noteMutations.delete(1L)
+
+        verifySuspend(exhaustiveOrder) {
+            repository.getNoteById(1L)
+        }
+    }
+
+    // Verify that database deletion failures propagate and images remain untouched.
+    @Test
+    fun deleteShouldPreserveImagesWhenDatabaseDeletionFails()= runTest{
+
+        val original = Note(
+            id = 1L,
+            title = "موسیقی",
+            content = "تمرین هارمونیکا",
+            groupId = 2L,
+            createdAt = 3000L,
+            updatedAt = 4000L,
+            imageNames = listOf("music.jpg")
+        )
+
+        val repository = mock<NoteRepository>()
+        val imageStore = mock<ImageStore>()
+        val noteMutations = NoteMutations(repository = repository, imageStore = imageStore, now = now)
+
+        val failure = IllegalStateException("Delete note failed")
+
+        everySuspend {
+            repository.getNoteById(original.id)
+        } returns original
+
+        everySuspend { repository.deleteNote(1L) } throws failure
+
+        val result = assertFailsWith<IllegalStateException> { noteMutations.delete(1L) }
+        assertEquals(failure.message, result.message )
+
+        verifySuspend(exhaustiveOrder) {
+            repository.getNoteById(1L)
+            repository.deleteNote(1L)
+        }
+    }
+
+    // Verify that note deletion completes because removeBestEffort catches cleanup exceptions.
+    @Test
+    fun deleteShouldCompleteWhenImageCleanupFails()= runTest{
+
+        val original = Note(
+            id = 1L,
+            title = "موسیقی",
+            content = "تمرین هارمونیکا",
+            groupId = 2L,
+            createdAt = 3000L,
+            updatedAt = 4000L,
+            imageNames = listOf("music.jpg")
+        )
+
+        val repository = mock<NoteRepository>()
+        val imageStore = mock<ImageStore>()
+        val noteMutations = NoteMutations(repository = repository, imageStore = imageStore, now = now)
+
+        val failure = IllegalStateException("Remove Images failed")
+
+        everySuspend {
+            repository.getNoteById(original.id)
+        } returns original
+
+        everySuspend { repository.deleteNote(1L) } returns Unit
+
+        everySuspend { imageStore.removeImages(any()) } throws failure
+
+        noteMutations.delete(1L)
+
+        verifySuspend(exhaustiveOrder) {
+            repository.getNoteById(1L)
+            repository.deleteNote(1L)
             imageStore.removeImages(listOf("music.jpg"))
         }
     }
