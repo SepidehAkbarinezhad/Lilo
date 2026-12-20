@@ -49,9 +49,9 @@ internal object AndroidPasswordCipher {
     }
 
     fun validateWrappingKeyId(wrappingKeyId: String) {
-        // Only explicitly supported aliases may select a Keystore key; unknown IDs never fall back.
+        // Catalog membership and platform policy are checked before native key lookup.
         if (wrappingKeyId != PasswordWrappingKeyId.ANDROID_RSA_V1 &&
-            wrappingKeyId != PasswordWrappingKeyId.ANDROID_RSA_V2) throw VaultKeyUnavailableException()
+            !PasswordWrappingKeyId.isGenerated(wrappingKeyId)) throw VaultKeyUnavailableException()
     }
 
     fun decrypt(key: ByteArray, record: SealedPassword, aad: ByteArray): ByteArray {

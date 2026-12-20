@@ -15,9 +15,11 @@ internal interface PlatformWrappingKeys {
      * Inspect without prompting. Verify native policy and private-key health before returning
      * the public fingerprint. Only confirmed loss or permanent invalidation permits replacement.
      * An expired auth window alone is compatible with public-key use. Propagate ambiguous
-     * lookups, policy mismatches, cancellation and unavailable protected storage.
+     * lookups, policy mismatches, cancellation and unavailable protected storage. For the
+     * legacy Android reinspection, require the verified candidate to appear in the listing
+     * before accepting loss of the previous writer.
      */
-    suspend fun inspectForWriting(id: String, policy: WrappingKeyPolicy): WrappingKeyInspection
+    suspend fun inspectForWriting(key: WrappingKey.Generated, verifiedCandidateId: String? = null): WrappingKeyInspection
 
     /**
      * Require device security and an unused native identity (both tags on iOS). Never replace

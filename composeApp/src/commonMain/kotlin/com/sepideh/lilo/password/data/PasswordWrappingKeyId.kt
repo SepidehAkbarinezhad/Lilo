@@ -18,9 +18,6 @@ internal object PasswordWrappingKeyId {
     // Historical Android V1 keys are timed on older Android versions and may be
     // per-operation on Android 11+. OS upgrades retain the key's original policy.
     const val ANDROID_RSA_V1 = "lilo.passwords.reader.rsa.v1"
-    // V2 requires timed authentication. Its initial 30-second window is provisional;
-    // authentication must follow the actual KeyInfo policy, not the current OS.
-    const val ANDROID_RSA_V2 = "lilo.passwords.reader.rsa.v2"
     // Software RSA-2048: WhenPasscodeSetThisDeviceOnly + userPresence protects
     // private-key retrieval. Keep existing keys and their ACLs unchanged. Public
     // items use the same accessibility without userPresence or synchronization.

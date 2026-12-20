@@ -2,14 +2,13 @@ package com.sepideh.lilo.password.presentation
 
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.withResumed
-import com.sepideh.lilo.password.domain.crypto.PasswordUnlockRequest
 import com.sepideh.lilo.password.domain.crypto.UnlockResult
 
-internal suspend fun deliverCredentialUnlockResult(
+internal suspend fun <T : Any> deliverCredentialUnlockResult(
     lifecycle: Lifecycle,
     confirmed: Boolean,
-    request: PasswordUnlockRequest?,
-    unlock: (PasswordUnlockRequest) -> UnlockResult,
+    request: T?,
+    unlock: (T) -> UnlockResult,
     onResult: (UnlockResult) -> Unit,
 ) {
     if (!confirmed || request == null) {

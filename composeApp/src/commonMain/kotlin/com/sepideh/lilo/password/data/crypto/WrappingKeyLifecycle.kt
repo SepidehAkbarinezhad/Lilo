@@ -28,9 +28,13 @@ internal class WrappingKeyLifecycle(
         return catalog.find(id)?.generation() ?: throw VaultKeyUnavailableException()
     }
 
-    suspend fun selectForWriting(): WrappingKey.Generated = selection.withLock {
+    suspend fun selectForWriting(forNewPassword: Boolean): WrappingKey.Generated = selection.withLock {
         val previous = catalog.active()?.generation()
-        if (previous != null && isUsable(previous)) return@withLock previous
+        val inspection = previous?.let { inspect(it) }
+        if (previous != null && inspection is WrappingKeyInspection.Usable) return@withLock previous
+        if (inspection == WrappingKeyInspection.RequiresLegacyReinspection && !forNewPassword) {
+            throw VaultKeyUnavailableException()
+        }
 
         val id = PasswordWrappingKeyId.newGeneration()
         if (catalog.find(id) != null || passwords.hasWrappingKeyReferences(id)) throw VaultKeyUnavailableException()
@@ -40,22 +44,27 @@ internal class WrappingKeyLifecycle(
         val fingerprint = platform.createVerified(id, policy)
         val candidate = PasswordWrappingKeyEntity(id, policy.code, fingerprint, activeSlot = 1)
         currentCoroutineContext().ensureActive()
+        if (previous != null && inspection == WrappingKeyInspection.RequiresLegacyReinspection) {
+            when (inspect(previous, verifiedCandidateId = id)) {
+                is WrappingKeyInspection.Usable -> return@withLock previous
+                WrappingKeyInspection.RequiresLegacyReinspection -> throw VaultKeyUnavailableException()
+                WrappingKeyInspection.PermanentlyUnusable -> Unit
+            }
+            currentCoroutineContext().ensureActive()
+        }
         if (catalog.publishIfCurrent(previous?.id, candidate)) return@withLock candidate.generation()
 
         // Another publisher won. An unpublished native pair never becomes a password's writer.
         val winner = catalog.active()?.generation() ?: throw VaultKeyUnavailableException()
-        if (!isUsable(winner)) throw VaultKeyUnavailableException()
+        if (inspect(winner) !is WrappingKeyInspection.Usable) throw VaultKeyUnavailableException()
         winner
     }
 
-    private suspend fun isUsable(key: WrappingKey.Generated): Boolean =
-        when (val inspection = platform.inspectForWriting(key.id, key.policy)) {
-            is WrappingKeyInspection.Usable -> {
-                key.verifyFingerprint(inspection.publicKeySha256)
-                true
-            }
-            WrappingKeyInspection.PermanentlyUnusable -> false
-        }
+    private suspend fun inspect(key: WrappingKey.Generated, verifiedCandidateId: String? = null): WrappingKeyInspection {
+        val result = platform.inspectForWriting(key, verifiedCandidateId)
+        if (result is WrappingKeyInspection.Usable) key.verifyFingerprint(result.publicKeySha256)
+        return result
+    }
 
     private fun PasswordWrappingKeyEntity.generation(): WrappingKey.Generated {
         val policy = WrappingKeyPolicy.entries.firstOrNull { it.code == policyId } ?: throw VaultKeyUnavailableException()

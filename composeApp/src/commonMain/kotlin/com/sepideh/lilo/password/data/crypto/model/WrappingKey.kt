@@ -31,8 +31,9 @@ internal sealed interface WrappingKey {
     }
 }
 
-/** All inconclusive outcomes, including temporary unavailability, propagate as failures. */
+/** Only the narrowly identified legacy lookup can be retried with a verified candidate. */
 internal sealed interface WrappingKeyInspection {
     class Usable(val publicKeySha256: ByteArray) : WrappingKeyInspection
+    data object RequiresLegacyReinspection : WrappingKeyInspection
     data object PermanentlyUnusable : WrappingKeyInspection
 }

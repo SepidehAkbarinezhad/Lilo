@@ -13,11 +13,13 @@ data class PasswordMetadata(
     val createdAt: Long, val updatedAt: Long, val serviceId: String?,
 )
 
-// During platform rollout the existing sealers still return fixed IDs. Their writes are
-// valid only before this installation publishes its first generated key.
-private const val CURRENT_WRITER = """
+private const val ACTIVE_WRITER = """
     EXISTS(SELECT 1 FROM password_wrapping_keys WHERE activeSlot = 1 AND wrappingKeyId = :wrappingKeyId)
-    OR (:wrappingKeyId IN ('${PasswordWrappingKeyId.ANDROID_RSA_V2}', '${PasswordWrappingKeyId.IOS_RSA_V1}')
+"""
+
+// The iOS sealer still uses its fixed ID until Keychain integration.
+private const val CURRENT_WRITER = """
+    $ACTIVE_WRITER OR (:wrappingKeyId = '${PasswordWrappingKeyId.IOS_RSA_V1}'
         AND NOT EXISTS(SELECT 1 FROM password_wrapping_keys)
         AND NOT EXISTS(SELECT 1 FROM passwords WHERE wrappingKeyId GLOB '${PasswordWrappingKeyId.GENERATED_PREFIX}*'))
 """
@@ -39,7 +41,7 @@ interface PasswordDao {
         UPDATE passwords SET wrappedKey = :wrappedKey, wrappingKeyId = :wrappingKeyId
         WHERE id = :id AND wrappingKeyId = :expectedWrappingKeyId AND wrappedKey = :expectedWrappedKey
             AND nonce = :expectedNonce AND ciphertext = :expectedCiphertext
-            AND format = :expectedFormat AND updatedAt = :expectedUpdatedAt AND ($CURRENT_WRITER)
+            AND format = :expectedFormat AND updatedAt = :expectedUpdatedAt AND ($ACTIVE_WRITER)
     """)
     suspend fun updateWrappingKey(
         id: String,
@@ -59,6 +61,9 @@ interface PasswordDao {
         require(record.serviceId != null && serviceExists(record.serviceId) == 1)
         save(record)
     }
+    @Query("SELECT wrappingKeyId FROM password_wrapping_keys WHERE activeSlot = 1")
+    suspend fun activeWrappingKeyId(): String?
+
     @Query("SELECT $CURRENT_WRITER")
     suspend fun isCurrentWriter(wrappingKeyId: String): Boolean
 

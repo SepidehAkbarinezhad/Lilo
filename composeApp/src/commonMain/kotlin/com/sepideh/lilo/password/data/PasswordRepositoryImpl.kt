@@ -87,10 +87,15 @@ class PasswordRepositoryImpl(private val dao: PasswordDao, private val crypto: V
             val saved = password.copy(id = previous?.id ?: Uuid.random().toString(), title = password.title.trim(),
                 username = password.username.trim(), website = website, serviceName = "", serviceNameFa = "",
                 createdAt = previous?.createdAt?.takeIf { it != 0L } ?: password.createdAt.takeIf { it != 0L } ?: now, updatedAt = now)
-            // Retry a new save once if its writer rotated between sealing and commit.
-            repeat(2) {
+            repeat(2) { attempt ->
                 requireCurrentSession(session)
-                val row = sealForSave(saved, previous?.wrappingKeyId)
+                // After a stale commit, reseal under the published winner by exact ID. A single
+                // user save must never provision a second candidate, even if the winner is lost.
+                val keyId = if (attempt == 0) previous?.wrappingKeyId else {
+                    dao.activeWrappingKeyId()?.takeIf(PasswordWrappingKeyId::isGenerated)
+                        ?: throw VaultKeyUnavailableException()
+                }
+                val row = sealForSave(saved, keyId)
                 requireCurrentSession(session)
                 if (previous != null) dao.saveWithService(row)
                 else if (!dao.saveNewIfCurrent(row)) return@repeat
@@ -101,12 +106,12 @@ class PasswordRepositoryImpl(private val dao: PasswordDao, private val crypto: V
         }
     }
 
-    private suspend fun sealForSave(saved: Password, previousKeyId: String?): PasswordEntity {
+    private suspend fun sealForSave(saved: Password, keyId: String?): PasswordEntity {
         val bytes = saved.secret.encodeToByteArray(throwOnInvalidSequence = true)
         val sealed = try {
             // Edits stay pinned to the current record's key, including retired generations.
-            if (previousKeyId == null) crypto.seal(bytes, saved.id)
-            else crypto.seal(bytes, saved.id, previousKeyId)
+            if (keyId == null) crypto.seal(bytes, saved.id)
+            else crypto.seal(bytes, saved.id, keyId)
         } finally { bytes.fill(0) }
         return PasswordEntity(saved.id, sealed.format, sealed.nonce, sealed.ciphertext, sealed.wrappedKey,
             saved.title, saved.username, saved.website, saved.createdAt, saved.updatedAt, saved.serviceId,
@@ -135,7 +140,7 @@ class PasswordRepositoryImpl(private val dao: PasswordDao, private val crypto: V
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            // Migration is optional maintenance: unavailable V2 authorization, key loss or
+            // Migration is optional maintenance: unavailable target-key authorization, key loss or
             // a failed update must not block a valid reveal/copy/edit. Never roll back a
             // possibly committed update using the old snapshot.
             // The caller still rejects cancellation or a changed session before returning data.

@@ -274,8 +274,9 @@ class PasswordRepositoryTest {
         override suspend fun get(id: String): PasswordEntity? { beforeRead(); return rows[id] }
         override suspend fun hasWrappingKeyReferences(wrappingKeyId: String): Boolean =
             rows.values.any { it.wrappingKeyId == wrappingKeyId }
+        override suspend fun activeWrappingKeyId(): String = fixtureWrappingKeyId
         override suspend fun isCurrentWriter(wrappingKeyId: String): Boolean =
-            wrappingKeyId == PasswordWrappingKeyId.ANDROID_RSA_V2 || wrappingKeyId == PasswordWrappingKeyId.IOS_RSA_V1
+            wrappingKeyId == fixtureWrappingKeyId || wrappingKeyId == PasswordWrappingKeyId.IOS_RSA_V1
 
         override suspend fun updateWrappingKey(
             id: String,
@@ -293,6 +294,8 @@ class PasswordRepositoryTest {
         override suspend fun delete(id: String) { rows.remove(id) }
     }
 }
+
+internal val fixtureWrappingKeyId = PasswordWrappingKeyId.newGeneration()
 
 // Platform actuals use real AES-GCM or CBC/HMAC; key wrapping and OS prompts have separate tests.
 internal expect suspend fun encryptRepositoryFixture(key: ByteArray, secret: ByteArray, id: String): SealedPassword

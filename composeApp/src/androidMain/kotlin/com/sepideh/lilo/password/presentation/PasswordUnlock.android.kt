@@ -40,11 +40,11 @@ actual fun rememberPasswordUnlocker(onResult: (UnlockResult) -> Unit): (Password
     val cancel = stringResource(Res.string.cancel_button)
     var signal by remember { mutableStateOf<CancellationSignal?>(null) }
     var pending by remember { mutableStateOf<AndroidVaultCrypto.UnlockOperation?>(null) }
-    var credentialRequest by remember { mutableStateOf<PasswordUnlockRequest?>(null) }
-    var credentialCompletion by remember { mutableStateOf<Job?>(null) }
+    var credentialRequest by remember { mutableStateOf<AndroidVaultCrypto.UnlockKey?>(null) }
+    var unlockJob by remember { mutableStateOf<Job?>(null) }
 
-    fun completeTimedUnlock(confirmed: Boolean, request: PasswordUnlockRequest?) {
-        credentialCompletion = scope.launch {
+    fun completeTimedUnlock(confirmed: Boolean, request: AndroidVaultCrypto.UnlockKey?) {
+        unlockJob = scope.launch {
             deliverCredentialUnlockResult(
                 lifecycle = lifecycle,
                 confirmed = confirmed,
@@ -52,7 +52,7 @@ actual fun rememberPasswordUnlocker(onResult: (UnlockResult) -> Unit): (Password
                 unlock = { confirmedRequest ->
                     try {
                         // Timed operations start only after explicit authentication and foreground return.
-                        val operation = crypto.prepareUnlock(confirmedRequest)
+                        val operation = confirmedRequest.prepareOperation()
                         crypto.completeUnlock(operation)
                         UnlockResult.SUCCESS
                     } catch (cancelled: CancellationException) {
@@ -67,7 +67,7 @@ actual fun rememberPasswordUnlocker(onResult: (UnlockResult) -> Unit): (Password
     }
 
     val credential = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (credentialCompletion?.isActive != true) {
+        if (unlockJob?.isActive != true) {
             val request = credentialRequest
             credentialRequest = null
             completeTimedUnlock(result.resultCode == Activity.RESULT_OK, request)
@@ -75,7 +75,7 @@ actual fun rememberPasswordUnlocker(onResult: (UnlockResult) -> Unit): (Password
     }
     DisposableEffect(lifecycle) {
         onDispose {
-            credentialCompletion?.cancel()
+            unlockJob?.cancel()
             credentialRequest = null
             val cancellation = signal
             signal = null
@@ -84,74 +84,92 @@ actual fun rememberPasswordUnlocker(onResult: (UnlockResult) -> Unit): (Password
             pending = null
         }
     }
-    return unlock@{ request ->
-        if (signal != null || credentialRequest != null || credentialCompletion?.isActive == true) return@unlock
-        crypto.lock()
+    fun showPrompt(request: AndroidVaultCrypto.UnlockKey) {
         val keyguard = activity.getSystemService(KeyguardManager::class.java)
-        if (!keyguard.isDeviceSecure) { callback(UnlockResult.UNAVAILABLE); return@unlock }
-        try {
-            val policy = crypto.authenticationPolicy(request.sealed.wrappingKeyId)
-            val timed = policy.userAuthenticationValidityDurationSeconds > 0
-            // Pre-Android 11 keys retain their credential policy after an OS upgrade.
-            val useCredentialConfirmation = Build.VERSION.SDK_INT < 30 ||
-                (timed && policy.userAuthenticationType == KeyProperties.AUTH_DEVICE_CREDENTIAL)
-            if (useCredentialConfirmation) {
-                val intent = keyguard.createConfirmDeviceCredentialIntent(title, reason)
-                if (intent != null) {
-                    credentialRequest = request
-                    credential.launch(intent)
-                } else callback(UnlockResult.UNAVAILABLE)
-                return@unlock
+        val policy = request.policy
+        val timed = policy.userAuthenticationValidityDurationSeconds > 0
+        // Pre-Android 11 keys retain their credential policy after an OS upgrade.
+        val useCredentialConfirmation = Build.VERSION.SDK_INT < 30 ||
+            (timed && policy.userAuthenticationType == KeyProperties.AUTH_DEVICE_CREDENTIAL)
+        if (useCredentialConfirmation) {
+            val intent = keyguard.createConfirmDeviceCredentialIntent(title, reason)
+            if (intent != null) {
+                credentialRequest = request
+                credential.launch(intent)
+            } else callback(UnlockResult.UNAVAILABLE)
+            return
+        }
+
+        // KeyProperties and BiometricManager use different flag values.
+        val authenticationTypes = policy.userAuthenticationType
+        var authenticators = 0
+        if (authenticationTypes and KeyProperties.AUTH_BIOMETRIC_STRONG != 0) {
+            authenticators = authenticators or BiometricManager.Authenticators.BIOMETRIC_STRONG
+        }
+        if (authenticationTypes and KeyProperties.AUTH_DEVICE_CREDENTIAL != 0) {
+            authenticators = authenticators or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        }
+        val operation = if (timed) null else request.prepareOperation()
+        pending = operation
+        val cancellation = CancellationSignal()
+        signal = cancellation
+        val authenticationCallback = object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                if (signal !== cancellation) return
+                signal = null; pending = null
+                if (operation == null) {
+                    completeTimedUnlock(confirmed = true, request = request)
+                    return
+                }
+                try {
+                    if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) { operation.input.fill(0); callback(UnlockResult.CANCELLED); return }
+                    check(result.cryptoObject?.cipher === operation.cipher)
+                    crypto.completeUnlock(operation); callback(UnlockResult.SUCCESS)
+                } catch (e: Exception) { operation.input.fill(0); callback(unlockFailure(e)) }
             }
 
-            // KeyProperties and BiometricManager use different flag values.
-            val authenticationTypes = policy.userAuthenticationType
-            var authenticators = 0
-            if (authenticationTypes and KeyProperties.AUTH_BIOMETRIC_STRONG != 0) {
-                authenticators = authenticators or BiometricManager.Authenticators.BIOMETRIC_STRONG
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                if (signal !== cancellation) return
+                android.util.Log.w("LiloPasswordAuth", "Authentication error code: $errorCode")
+                signal = null; pending = null; operation?.input?.fill(0)
+                callback(if (errorCode == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED || errorCode == BiometricPrompt.BIOMETRIC_ERROR_CANCELED) UnlockResult.CANCELLED else UnlockResult.FAILED)
             }
-            if (authenticationTypes and KeyProperties.AUTH_DEVICE_CREDENTIAL != 0) {
-                authenticators = authenticators or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        }
+        val builder = BiometricPrompt.Builder(activity).setTitle(title).setSubtitle(reason)
+            .setAllowedAuthenticators(authenticators)
+        if (authenticationTypes and KeyProperties.AUTH_DEVICE_CREDENTIAL == 0) {
+            builder.setNegativeButton(cancel, activity.mainExecutor) { _, _ ->
+                authenticationCallback.onAuthenticationError(BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED, "")
             }
-            val operation = if (timed) null else crypto.prepareUnlock(request)
-            pending = operation
-            val cancellation = CancellationSignal()
-            signal = cancellation
-            val authenticationCallback = object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    if (signal !== cancellation) return
-                    signal = null; pending = null
-                    if (operation == null) {
-                        completeTimedUnlock(confirmed = true, request = request)
-                        return
-                    }
-                    try {
-                        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) { operation.input.fill(0); callback(UnlockResult.CANCELLED); return }
-                        check(result.cryptoObject?.cipher === operation.cipher)
-                        crypto.completeUnlock(operation); callback(UnlockResult.SUCCESS)
-                    } catch (e: Exception) { operation.input.fill(0); callback(unlockFailure(e)) }
-                }
+        }
+        val prompt = builder.build()
+        // The Keystore window is not an app session. Hidden reveal/copy always prompts,
+        // even if the timed key is already authorized. Only per-use keys use CryptoObject.
+        if (operation == null) prompt.authenticate(cancellation, activity.mainExecutor, authenticationCallback)
+        else prompt.authenticate(BiometricPrompt.CryptoObject(operation.cipher), cancellation, activity.mainExecutor, authenticationCallback)
+    }
 
-                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    if (signal !== cancellation) return
-                    android.util.Log.w("LiloPasswordAuth", "Authentication error code: $errorCode")
-                    signal = null; pending = null; operation?.input?.fill(0)
-                    callback(if (errorCode == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED || errorCode == BiometricPrompt.BIOMETRIC_ERROR_CANCELED) UnlockResult.CANCELLED else UnlockResult.FAILED)
-                }
+    return unlock@{ request ->
+        if (signal != null || credentialRequest != null || unlockJob?.isActive == true) return@unlock
+        crypto.lock()
+        val generation = crypto.generation
+        unlockJob = scope.launch {
+            try {
+                val resolved = crypto.resolveUnlock(request)
+                // Catalog lookup suspends. Disposal or a background lock wins over launching a late prompt.
+                if (crypto.generation != generation || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                    callback(UnlockResult.CANCELLED)
+                } else showPrompt(resolved)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                credentialRequest = null
+                pending?.input?.fill(0)
+                pending = null
+                signal = null
+                callback(unlockFailure(error))
             }
-            val builder = BiometricPrompt.Builder(activity).setTitle(title).setSubtitle(reason)
-                .setAllowedAuthenticators(authenticators)
-            if (authenticationTypes and KeyProperties.AUTH_DEVICE_CREDENTIAL == 0) {
-                builder.setNegativeButton(cancel, activity.mainExecutor) { _, _ ->
-                    authenticationCallback.onAuthenticationError(BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED, "")
-                }
-            }
-            val prompt = builder.build()
-            // The Keystore window is not an app session. Hidden reveal/copy always prompts,
-            // even if the timed key is already authorized. Only per-use keys use CryptoObject.
-            if (operation == null) prompt.authenticate(cancellation, activity.mainExecutor, authenticationCallback)
-            else prompt.authenticate(BiometricPrompt.CryptoObject(operation.cipher), cancellation, activity.mainExecutor, authenticationCallback)
-        } catch (e: Exception) { credentialRequest = null; pending?.input?.fill(0); pending = null; signal = null; callback(unlockFailure(e)) }
+        }
     }
 }
 
