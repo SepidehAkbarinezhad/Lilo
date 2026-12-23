@@ -2,7 +2,8 @@ package com.sepideh.lilo.password.data
 
 import com.sepideh.lilo.password.domain.crypto.SealedPassword
 import com.sepideh.lilo.password.domain.crypto.PasswordUnlockRequest
-import com.sepideh.lilo.password.data.local.PasswordDao
+import com.sepideh.lilo.password.data.crypto.WrappingKeyLifecycle
+import com.sepideh.lilo.password.data.crypto.model.WrappingKey
 import com.sepideh.lilo.password.domain.crypto.UnlockResult
 import com.sepideh.lilo.password.domain.crypto.VaultKeyUnavailableException
 import kotlinx.cinterop.*
@@ -80,8 +81,7 @@ internal suspend fun awaitPasswordForeground(
 }
 
 @OptIn(ExperimentalForeignApi::class)
-class IosVaultCrypto(dao: PasswordDao) : SessionVaultCrypto() {
-    private val keys = IosRecordKeys(dao)
+internal class IosVaultCrypto(private val keys: IosRecordKeys, private val lifecycle: WrappingKeyLifecycle) : SessionVaultCrypto() {
     private var authentication: LAContext? = null
     private var attempt = 0
     private var foreground: CompletableDeferred<Boolean>? = null
@@ -108,7 +108,8 @@ class IosVaultCrypto(dao: PasswordDao) : SessionVaultCrypto() {
             IosPasswordCipher.validateRecord(request.sealed)
             passwordDirectory()
             val key = withContext(Dispatchers.Default) {
-                val bytes = keys.unwrap(request.sealed.wrappedKey, request.sealed.wrappingKeyId, context, reason)
+                val wrappingKey = lifecycle.resolve(request.sealed.wrappingKeyId)
+                val bytes = keys.unwrap(request.sealed.wrappedKey, wrappingKey, context, reason)
                 bytes?.also { pendingKey = it; require(it.size == 64) }
             }
             pendingKey = key
@@ -133,23 +134,22 @@ class IosVaultCrypto(dao: PasswordDao) : SessionVaultCrypto() {
     }
 
     override suspend fun seal(plaintext: ByteArray, recordId: String): SealedPassword =
-        seal(plaintext, recordId, PasswordWrappingKeyId.IOS_RSA_V1, allowCreation = true)
+        withContext(Dispatchers.Default) {
+            require(recordId.isNotBlank())
+            seal(plaintext, recordId, lifecycle.selectForWriting(forNewPassword = true))
+        }
 
     override suspend fun seal(plaintext: ByteArray, recordId: String, wrappingKeyId: String): SealedPassword =
-        seal(plaintext, recordId, wrappingKeyId, allowCreation = false)
+        withContext(Dispatchers.Default) {
+            require(recordId.isNotBlank())
+            seal(plaintext, recordId, lifecycle.resolve(wrappingKeyId))
+        }
 
-    private suspend fun seal(
-        plaintext: ByteArray,
-        recordId: String,
-        wrappingKeyId: String,
-        allowCreation: Boolean,
-    ): SealedPassword = withContext(Dispatchers.Default) {
-        require(recordId.isNotBlank())
-        IosPasswordCipher.validateWrappingKeyId(wrappingKeyId)
+    private suspend fun seal(plaintext: ByteArray, recordId: String, wrappingKey: WrappingKey): SealedPassword {
         val key = randomBytes(64)
-        try {
-            val wrapped = keys.wrap(key, wrappingKeyId, allowCreation)
-            IosPasswordCipher.encrypt(key, plaintext, passwordAad(recordId), wrapped, wrappingKeyId)
+        return try {
+            val wrapped = keys.wrap(key, wrappingKey)
+            IosPasswordCipher.encrypt(key, plaintext, passwordAad(recordId), wrapped, wrappingKey.id)
         } finally { key.fill(0) }
     }
 

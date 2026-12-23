@@ -13,7 +13,7 @@ internal interface PlatformWrappingKeys {
 
     /**
      * Inspect without prompting. Verify native policy and private-key health before returning
-     * the public fingerprint. Only confirmed loss or permanent invalidation permits replacement.
+     * the public fingerprint. Distinguish permanent loss from a missing public item with a surviving private key.
      * An expired auth window alone is compatible with public-key use. Propagate ambiguous
      * lookups, policy mismatches, cancellation and unavailable protected storage. For the
      * legacy Android reinspection, require the verified candidate to appear in the listing

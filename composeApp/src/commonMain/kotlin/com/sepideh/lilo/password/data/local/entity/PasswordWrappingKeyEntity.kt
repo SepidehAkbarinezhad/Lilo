@@ -48,8 +48,11 @@ internal abstract class PasswordWrappingKeyDao {
         return key
     }
 
-    @Query("UPDATE password_wrapping_keys SET activeSlot = NULL WHERE wrappingKeyId = :id AND activeSlot = 1")
-    protected abstract suspend fun retire(id: String): Int
+    @Query("""
+        UPDATE password_wrapping_keys SET activeSlot = NULL WHERE wrappingKeyId = :id AND activeSlot = 1
+        AND (:requireUnreferenced = 0 OR NOT EXISTS(SELECT 1 FROM passwords WHERE wrappingKeyId = :id))
+    """)
+    protected abstract suspend fun retire(id: String, requireUnreferenced: Boolean): Int
 
     @Insert
     protected abstract suspend fun insert(key: PasswordWrappingKeyEntity)
@@ -59,12 +62,15 @@ internal abstract class PasswordWrappingKeyDao {
      * An insert conflict must escape this transaction so retirement also rolls back.
      */
     @Transaction
-    open suspend fun publishIfCurrent(previousActiveKeyId: String?, candidate: PasswordWrappingKeyEntity): Boolean {
+    open suspend fun publishIfCurrent(
+        previousActiveKeyId: String?,
+        candidate: PasswordWrappingKeyEntity,
+        requireUnreferenced: Boolean,
+    ): Boolean {
         require(candidate.activeSlot == 1)
         if (active()?.wrappingKeyId != previousActiveKeyId) return false
-        // Deactivate the previous key, if one exists, and ensure exactly
-        // one record is updated before activating the new key.
-        if (previousActiveKeyId != null) check(retire(previousActiveKeyId) == 1)
+        // A save under the previous writer may have committed during native key generation.
+        if (previousActiveKeyId != null && retire(previousActiveKeyId, requireUnreferenced) == 0) return false
         insert(candidate)
         return true
     }

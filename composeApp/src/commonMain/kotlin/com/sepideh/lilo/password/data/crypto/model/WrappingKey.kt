@@ -35,5 +35,7 @@ internal sealed interface WrappingKey {
 internal sealed interface WrappingKeyInspection {
     class Usable(val publicKeySha256: ByteArray) : WrappingKeyInspection
     data object RequiresLegacyReinspection : WrappingKeyInspection
+    // A surviving iOS private key can restore the public item on authenticated access.
+    data object MissingPublicItem : WrappingKeyInspection
     data object PermanentlyUnusable : WrappingKeyInspection
 }

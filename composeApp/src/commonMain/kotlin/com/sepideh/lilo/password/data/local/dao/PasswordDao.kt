@@ -4,7 +4,6 @@ import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
-import com.sepideh.lilo.password.data.PasswordWrappingKeyId
 import com.sepideh.lilo.password.data.local.entity.PasswordEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -15,13 +14,6 @@ data class PasswordMetadata(
 
 private const val ACTIVE_WRITER = """
     EXISTS(SELECT 1 FROM password_wrapping_keys WHERE activeSlot = 1 AND wrappingKeyId = :wrappingKeyId)
-"""
-
-// The iOS sealer still uses its fixed ID until Keychain integration.
-private const val CURRENT_WRITER = """
-    $ACTIVE_WRITER OR (:wrappingKeyId = '${PasswordWrappingKeyId.IOS_RSA_V1}'
-        AND NOT EXISTS(SELECT 1 FROM password_wrapping_keys)
-        AND NOT EXISTS(SELECT 1 FROM passwords WHERE wrappingKeyId GLOB '${PasswordWrappingKeyId.GENERATED_PREFIX}*'))
 """
 
 @Dao
@@ -64,7 +56,7 @@ interface PasswordDao {
     @Query("SELECT wrappingKeyId FROM password_wrapping_keys WHERE activeSlot = 1")
     suspend fun activeWrappingKeyId(): String?
 
-    @Query("SELECT $CURRENT_WRITER")
+    @Query("SELECT $ACTIVE_WRITER")
     suspend fun isCurrentWriter(wrappingKeyId: String): Boolean
 
     /** A rotation after sealing discards the envelope before any password data is written. */

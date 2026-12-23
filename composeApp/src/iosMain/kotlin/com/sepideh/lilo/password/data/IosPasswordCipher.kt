@@ -22,7 +22,9 @@ internal object IosPasswordCipher {
             wrappingKeyId = wrappingKeyId)
     }
     fun validateWrappingKeyId(wrappingKeyId: String) {
-        if (wrappingKeyId != PasswordWrappingKeyId.IOS_RSA_V1) throw VaultKeyUnavailableException()
+        if (wrappingKeyId != PasswordWrappingKeyId.IOS_RSA_V1 && !PasswordWrappingKeyId.isGenerated(wrappingKeyId)) {
+            throw VaultKeyUnavailableException()
+        }
     }
     fun validateRecord(record: SealedPassword) {
         require(record.format == PasswordEncryptionFormat.IOS_AES_CBC_HMAC_RSA_OAEP) { "Unsupported password format" }

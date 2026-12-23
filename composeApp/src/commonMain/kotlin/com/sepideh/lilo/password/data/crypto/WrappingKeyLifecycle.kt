@@ -36,6 +36,11 @@ internal class WrappingKeyLifecycle(
             throw VaultKeyUnavailableException()
         }
 
+        val requireUnreferenced = inspection == WrappingKeyInspection.MissingPublicItem
+        if (requireUnreferenced && (!forNewPassword || previous == null || passwords.hasWrappingKeyReferences(previous.id))) {
+            throw VaultKeyUnavailableException()
+        }
+
         val id = PasswordWrappingKeyId.newGeneration()
         if (catalog.find(id) != null || passwords.hasWrappingKeyReferences(id)) throw VaultKeyUnavailableException()
         currentCoroutineContext().ensureActive()
@@ -47,14 +52,14 @@ internal class WrappingKeyLifecycle(
         if (previous != null && inspection == WrappingKeyInspection.RequiresLegacyReinspection) {
             when (inspect(previous, verifiedCandidateId = id)) {
                 is WrappingKeyInspection.Usable -> return@withLock previous
-                WrappingKeyInspection.RequiresLegacyReinspection -> throw VaultKeyUnavailableException()
+                WrappingKeyInspection.MissingPublicItem, WrappingKeyInspection.RequiresLegacyReinspection -> throw VaultKeyUnavailableException()
                 WrappingKeyInspection.PermanentlyUnusable -> Unit
             }
             currentCoroutineContext().ensureActive()
         }
-        if (catalog.publishIfCurrent(previous?.id, candidate)) return@withLock candidate.generation()
+        if (catalog.publishIfCurrent(previous?.id, candidate, requireUnreferenced)) return@withLock candidate.generation()
 
-        // Another publisher won. An unpublished native pair never becomes a password's writer.
+        // Publication lost to a new reference or another writer. Reuse only a healthy published pair.
         val winner = catalog.active()?.generation() ?: throw VaultKeyUnavailableException()
         if (inspect(winner) !is WrappingKeyInspection.Usable) throw VaultKeyUnavailableException()
         winner

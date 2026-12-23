@@ -703,6 +703,7 @@ class PasswordViewModelTest {
         fun unlock(id: String) { session.value = VaultSession(generation + 1, true, id) }
         override fun lock() { session.value = VaultSession(generation + 1, false) }
         override suspend fun seal(plaintext: ByteArray, recordId: String): SealedPassword = error("Not used")
+        override suspend fun seal(plaintext: ByteArray, recordId: String, wrappingKeyId: String): SealedPassword = error("Not used")
         override suspend fun open(record: SealedPassword, recordId: String): ByteArray = error("Not used")
     }
     private class FakeRepository : PasswordRepository {

@@ -9,14 +9,8 @@ interface VaultCrypto {
     val generation: Long get() = session.value.generation
     fun lock()
     suspend fun seal(plaintext: ByteArray, recordId: String): SealedPassword
-    /**
-     * Reseals an existing record without changing its wrapping key. Platforms with one
-     * key retain their existing sealing path; key migration is a separate operation.
-     */
-    suspend fun seal(plaintext: ByteArray, recordId: String, wrappingKeyId: String): SealedPassword =
-        seal(plaintext, recordId).also {
-            if (it.wrappingKeyId != wrappingKeyId) throw VaultKeyUnavailableException()
-        }
+    /** Reseal under exactly this identity, including a retired writer. Never select or create a key. */
+    suspend fun seal(plaintext: ByteArray, recordId: String, wrappingKeyId: String): SealedPassword
 
     suspend fun open(record: SealedPassword, recordId: String): ByteArray
 

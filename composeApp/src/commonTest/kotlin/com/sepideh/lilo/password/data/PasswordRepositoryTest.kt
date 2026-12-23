@@ -237,6 +237,10 @@ class PasswordRepositoryTest {
             beforeSeal()
             return encryptRepositoryFixture(ByteArray(64) { it.toByte() }, plaintext, recordId)
         }
+        override suspend fun seal(plaintext: ByteArray, recordId: String, wrappingKeyId: String): SealedPassword {
+            require(wrappingKeyId == fixtureWrappingKeyId)
+            return seal(plaintext, recordId)
+        }
         fun unlock(key: ByteArray, id: String? = null) = acceptAuthenticatedKey(key, id)
         override suspend fun decrypt(key: ByteArray, record: SealedPassword, aad: ByteArray): ByteArray {
             return decryptRepositoryFixture(key, record, aad)
@@ -276,7 +280,7 @@ class PasswordRepositoryTest {
             rows.values.any { it.wrappingKeyId == wrappingKeyId }
         override suspend fun activeWrappingKeyId(): String = fixtureWrappingKeyId
         override suspend fun isCurrentWriter(wrappingKeyId: String): Boolean =
-            wrappingKeyId == fixtureWrappingKeyId || wrappingKeyId == PasswordWrappingKeyId.IOS_RSA_V1
+            wrappingKeyId == fixtureWrappingKeyId
 
         override suspend fun updateWrappingKey(
             id: String,

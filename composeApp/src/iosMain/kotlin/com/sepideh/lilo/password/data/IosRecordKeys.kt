@@ -1,9 +1,14 @@
 package com.sepideh.lilo.password.data
 
-import com.sepideh.lilo.password.data.local.PasswordDao
+import com.sepideh.lilo.password.data.crypto.PlatformWrappingKeys
+import com.sepideh.lilo.password.data.crypto.model.WrappingKey
+import com.sepideh.lilo.password.data.crypto.model.WrappingKeyInspection
+import com.sepideh.lilo.password.data.crypto.model.WrappingKeyPolicy
 import com.sepideh.lilo.password.domain.crypto.DeviceLockRequiredException
 import com.sepideh.lilo.password.domain.crypto.VaultKeyUnavailableException
 import kotlinx.cinterop.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -13,9 +18,15 @@ import platform.CoreFoundation.*
 import platform.Foundation.*
 import platform.LocalAuthentication.*
 import platform.Security.*
+import platform.CoreCrypto.CC_SHA256
+import platform.UIKit.UIApplication
 
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
-internal class IosRecordKeys(private val dao: PasswordDao) {
+internal class IosRecordKeys : PlatformWrappingKeys {
+    override val creationPolicy = WrappingKeyPolicy.IOS_USER_PRESENCE
+    override val historicalKey = WrappingKey.Historical.IOS_V1
+    override fun supportsPolicy(policy: WrappingKeyPolicy) = policy == WrappingKeyPolicy.IOS_USER_PRESENCE
+
     // Serialize creation and public-item migration, never the authentication prompt.
     private val writes = Mutex()
 
@@ -31,15 +42,92 @@ internal class IosRecordKeys(private val dao: PasswordDao) {
             cfObject(kSecAttrSynchronizable) to false)
     }
 
-    suspend fun wrap(key: ByteArray, wrappingKeyId: String, allowCreation: Boolean): ByteArray {
-        require(key.size == 64)
-        IosPasswordCipher.validateWrappingKeyId(wrappingKeyId)
+    private suspend fun requireProtectedKeychain() {
+        val available = withContext(Dispatchers.Main.immediate) { UIApplication.sharedApplication.protectedDataAvailable }
+        if (!available) throw VaultKeyUnavailableException()
         val context = LAContext()
-        try { if (!context.canEvaluatePolicy(LAPolicyDeviceOwnerAuthentication, null)) throw DeviceLockRequiredException() }
-        finally { context.invalidate() }
+        try {
+            memScoped {
+                val error = alloc<ObjCObjectVar<NSError?>>()
+                error.value = null
+                if (!context.canEvaluatePolicy(LAPolicyDeviceOwnerAuthentication, error.ptr)) {
+                    if (error.value?.domain == LAErrorDomain && error.value?.code == LAErrorPasscodeNotSet) {
+                        throw DeviceLockRequiredException()
+                    }
+                    throw VaultKeyUnavailableException()
+                }
+            }
+        } finally { context.invalidate() }
+    }
+
+    override suspend fun inspectForWriting(key: WrappingKey.Generated, verifiedCandidateId: String?): WrappingKeyInspection =
+        writes.withLock {
+            requireProtectedKeychain()
+            val stored = copyPublicKey(key.id)
+            try {
+                if (!privateKeyExists(key.id)) {
+                    if (stored != null) key.verifyFingerprint(fingerprint(stored))
+                    else requireUnusedTag("${key.id}.public")
+                    requireUnusedTag(key.id)
+                    requireProtectedKeychain()
+                    WrappingKeyInspection.PermanentlyUnusable
+                } else if (stored == null) {
+                    requireUnusedTag("${key.id}.public")
+                    // A UI-denied lookup alone cannot establish that the expected private item survived.
+                    if (privateLabel(key.id) == null) throw VaultKeyUnavailableException()
+                    requirePrivateAuthentication(key.id)
+                    requireProtectedKeychain()
+                    WrappingKeyInspection.MissingPublicItem
+                } else {
+                    verifyGeneratedPrivateKey(stored, key.id)
+                    WrappingKeyInspection.Usable(fingerprint(stored))
+                }
+            } finally { stored?.let { CFRelease(it) } }
+        }
+
+    override suspend fun createVerified(id: String, policy: WrappingKeyPolicy): ByteArray = writes.withLock {
+        if (!PasswordWrappingKeyId.isGenerated(id) || !supportsPolicy(policy)) throw VaultKeyUnavailableException()
+        requireProtectedKeychain()
+        // Keychain can outlive the catalog. A leftover half or an ambiguous lookup reserves the tag.
+        requireUnusedTag(id)
+        requireUnusedTag("$id.public")
+        currentCoroutineContext().ensureActive()
+        val publicKey = createKeyPair(id)
+        try {
+            verifyGeneratedPrivateKey(publicKey, id)
+            fingerprint(publicKey)
+        } finally { CFRelease(publicKey) }
+    }
+
+    private fun requireUnusedTag(tag: String) {
+        val status = withDictionary(mapOf(cfObject(kSecClass) to cfObject(kSecClassKey),
+            cfObject(kSecAttrApplicationTag) to tag.encodeToByteArray().asData(),
+            cfObject(kSecAttrSynchronizable) to cfObject(kSecAttrSynchronizableAny),
+            cfObject(kSecUseAuthenticationUI) to cfObject(kSecUseAuthenticationUIFail))) { SecItemCopyMatching(it, null) }
+        if (status != errSecItemNotFound) throw VaultKeyUnavailableException()
+    }
+
+    private fun generatedPublicKey(key: WrappingKey.Generated): SecKeyRef {
+        val stored = copyPublicKey(key.id) ?: throw VaultKeyUnavailableException()
+        try {
+            key.verifyFingerprint(fingerprint(stored))
+            verifyGeneratedPrivateKey(stored, key.id)
+            return stored
+        } catch (failure: Throwable) {
+            CFRelease(stored)
+            throw failure
+        }
+    }
+
+    suspend fun wrap(key: ByteArray, wrappingKey: WrappingKey): ByteArray {
+        require(key.size == 64)
         return writes.withLock {
-            currentCoroutineContext().ensureActive()
-            val publicKey = publicKeyForWrapping(wrappingKeyId, allowCreation)
+            requireProtectedKeychain()
+            val publicKey = when (wrappingKey) {
+                is WrappingKey.Generated -> generatedPublicKey(wrappingKey)
+                historicalKey -> legacyPublicKeyForWrapping()
+                else -> throw VaultKeyUnavailableException()
+            }
             try { withData(key) { input ->
                 val encrypted = SecKeyCreateEncryptedData(publicKey, kSecKeyAlgorithmRSAEncryptionOAEPSHA256, input, null)
                     ?: throw VaultKeyUnavailableException()
@@ -49,7 +137,8 @@ internal class IosRecordKeys(private val dao: PasswordDao) {
     }
 
     // Called with writes held. Existing records can never create a replacement pair.
-    private suspend fun publicKeyForWrapping(wrappingKeyId: String, allowCreation: Boolean): SecKeyRef {
+    private suspend fun legacyPublicKeyForWrapping(): SecKeyRef {
+        val wrappingKeyId = historicalKey.id
         val privateExists = privateKeyExists(wrappingKeyId)
         val stored = copyPublicKey(wrappingKeyId)
         if (stored != null) {
@@ -58,8 +147,7 @@ internal class IosRecordKeys(private val dao: PasswordDao) {
                 // Public items come from verified imports or generation of their pair.
                 // The private item must also exist; recheck identity when metadata is
                 // available without introducing a new prompt.
-                verifyPrivateLabel(stored, wrappingKeyId)
-                removeVerifiedLegacyFile(stored)
+                if (verifyPrivateLabel(stored, wrappingKeyId)) removeVerifiedLegacyFile(stored)
                 return stored
             } catch (failure: Throwable) { CFRelease(stored); throw failure }
         }
@@ -72,11 +160,7 @@ internal class IosRecordKeys(private val dao: PasswordDao) {
                 return legacy
             } catch (failure: Throwable) { CFRelease(legacy); throw failure }
         }
-        // A private-only item can be an interrupted creation. Preserve it; it must
-        // never be overwritten just because the public item or file is missing.
-        if (privateExists || !allowCreation || dao.hasWrappingKeyReferences(wrappingKeyId)) throw VaultKeyUnavailableException()
-        currentCoroutineContext().ensureActive()
-        return createKeyPair(wrappingKeyId)
+        throw VaultKeyUnavailableException()
     }
 
     private fun privateKeyExists(wrappingKeyId: String): Boolean {
@@ -89,22 +173,49 @@ internal class IosRecordKeys(private val dao: PasswordDao) {
         }
     }
 
-    // False means verification needs an ordinary authenticated operation. A missing
-    // key, mismatched label, ambiguous query, or unexpected failure is never success.
-    private fun verifyPrivateLabel(publicKey: SecKeyRef, wrappingKeyId: String): Boolean = memScoped {
+    private fun verifyGeneratedPrivateKey(publicKey: SecKeyRef, id: String) {
+        if (!verifyPrivateLabel(publicKey, id)) throw VaultKeyUnavailableException()
+        requirePrivateAuthentication(id)
+    }
+
+    // Software RSA protects retrieval of the private reference itself. Verify the
+    // user-presence barrier independently of the prompt-free metadata lookup.
+    private fun requirePrivateAuthentication(id: String) = memScoped {
+        val result = alloc<CFTypeRefVar>()
+        result.value = null
+        val status = withDictionary(query(id, public = false) + mapOf(
+            cfObject(kSecReturnRef) to true,
+            cfObject(kSecUseAuthenticationUI) to cfObject(kSecUseAuthenticationUIFail))) { SecItemCopyMatching(it, result.ptr) }
+        result.value?.let { CFRelease(it) }
+        if (status != errSecInteractionNotAllowed) throw VaultKeyUnavailableException()
+    }
+
+    private fun verifyPrivateLabel(publicKey: SecKeyRef, wrappingKeyId: String): Boolean {
+        val privateLabel = privateLabel(wrappingKeyId) ?: return false
+        val publicAttributes = CFBridgingRelease(SecKeyCopyAttributes(publicKey)) as? Map<*, *>
+        val publicLabel = publicAttributes?.get(cfObject(kSecAttrApplicationLabel)) as? NSData ?: return false
+        if (!privateLabel.isEqualToData(publicLabel)) throw VaultKeyUnavailableException()
+        return true
+    }
+
+    // Null means metadata is unavailable without authentication. Require a single match
+    // for the exact tag, RSA private-key class and (for generated keys) accessibility.
+    private fun privateLabel(wrappingKeyId: String): NSData? = memScoped {
         val result = alloc<CFTypeRefVar>(); result.value = null
         val status = withDictionary(query(wrappingKeyId, public = false) + mapOf(
             cfObject(kSecReturnAttributes) to true, cfObject(kSecMatchLimit) to cfObject(kSecMatchLimitAll),
             cfObject(kSecUseAuthenticationUI) to cfObject(kSecUseAuthenticationUIFail))) { SecItemCopyMatching(it, result.ptr) }
         val matches = CFBridgingRelease(result.value) as? List<*>
-        if (status == errSecInteractionNotAllowed) return@memScoped false
+        if (status == errSecInteractionNotAllowed) return@memScoped null
         if (status != errSecSuccess) throw VaultKeyUnavailableException()
         val attributes = matches?.singleOrNull() as? Map<*, *> ?: throw VaultKeyUnavailableException()
-        val privateLabel = attributes[cfObject(kSecAttrApplicationLabel)] as? NSData ?: return@memScoped false
-        val publicAttributes = CFBridgingRelease(SecKeyCopyAttributes(publicKey)) as? Map<*, *>
-        val publicLabel = publicAttributes?.get(cfObject(kSecAttrApplicationLabel)) as? NSData ?: return@memScoped false
-        if (privateLabel.length == 0uL || !privateLabel.isEqualToData(publicLabel)) throw VaultKeyUnavailableException()
-        true
+        if (wrappingKeyId != historicalKey.id &&
+            attributes[cfObject(kSecAttrAccessible)] != cfObject(kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly)) {
+            throw VaultKeyUnavailableException()
+        }
+        val privateLabel = attributes[cfObject(kSecAttrApplicationLabel)] as? NSData ?: return@memScoped null
+        if (privateLabel.length == 0uL) throw VaultKeyUnavailableException()
+        privateLabel
     }
 
     private fun copyPublicKey(wrappingKeyId: String): SecKeyRef? = memScoped {
@@ -125,9 +236,8 @@ internal class IosRecordKeys(private val dao: PasswordDao) {
         catch (failure: Throwable) { CFRelease(key); throw failure }
     }
 
-    // The caller has proved pairing by private-key metadata or derivation. Keep that
-    // invariant: public-item presence is sufficient on later OS versions that cannot
-    // expose private-key metadata without authentication.
+    // Import only public keys matched by private-key metadata or derived from the
+    // authenticated private reference. A duplicate still requires exact read-back.
     private fun storeVerifiedPublicKey(publicKey: SecKeyRef, wrappingKeyId: String) {
         validatePublicKey(publicKey)
         val status = withDictionary(query(wrappingKeyId, public = true) + mapOf(
@@ -180,8 +290,10 @@ internal class IosRecordKeys(private val dao: PasswordDao) {
         } finally { CFRelease(control) }
     }
 
-    suspend fun unwrap(wrapped: ByteArray, wrappingKeyId: String, context: LAContext, reason: String): ByteArray? {
+    suspend fun unwrap(wrapped: ByteArray, wrappingKey: WrappingKey, context: LAContext, reason: String): ByteArray? {
+        val wrappingKeyId = wrappingKey.id
         require(wrapped.size == 256)
+        if (wrappingKey is WrappingKey.Generated) requirePrivateAuthentication(wrappingKeyId)
         val privateKey: SecKeyRef = memScoped {
             val result = alloc<CFTypeRefVar>(); result.value = null
             context.localizedReason = reason
@@ -197,13 +309,18 @@ internal class IosRecordKeys(private val dao: PasswordDao) {
             requireNotNull(result.value).reinterpret()
         }
         var key: ByteArray? = null
+        var derived: SecKeyRef? = null
         try {
+            derived = SecKeyCopyPublicKey(privateKey)
+            if (wrappingKey is WrappingKey.Generated) {
+                wrappingKey.verifyFingerprint(fingerprint(derived ?: throw VaultKeyUnavailableException()))
+            }
             key = decrypt(privateKey, wrapped) ?: return null
             require(key.size == 64)
             try {
                 writes.withLock {
                     currentCoroutineContext().ensureActive()
-                    migrateWithPrivateKey(privateKey, wrappingKeyId)
+                    if (derived != null) maintainPublicKey(derived, wrappingKeyId)
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
@@ -212,25 +329,22 @@ internal class IosRecordKeys(private val dao: PasswordDao) {
             }
             currentCoroutineContext().ensureActive()
             return key.also { key = null }
-        } finally { key?.fill(0); CFRelease(privateKey) }
+        } finally { key?.fill(0); derived?.let { CFRelease(it) }; CFRelease(privateKey) }
     }
 
-    private suspend fun migrateWithPrivateKey(privateKey: SecKeyRef, wrappingKeyId: String) {
-        // Use the reference retrieved by this ordinary unlock, without another query
-        // or prompt. If the OS cannot derive its public key, leave migration pending.
-        val publicKey = SecKeyCopyPublicKey(privateKey) ?: return
-        try {
-            validatePublicKey(publicKey)
-            currentCoroutineContext().ensureActive()
-            // Check before adding: Keychain uniqueness also includes the key's public
-            // hash, so a conflicting key with the same tag is not necessarily duplicate.
-            val stored = copyPublicKey(wrappingKeyId)
-            if (stored != null) {
-                try { if (!publicData(stored).isEqualToData(publicData(publicKey))) throw VaultKeyUnavailableException() }
-                finally { CFRelease(stored) }
-            } else storeVerifiedPublicKey(publicKey, wrappingKeyId)
-            removeVerifiedLegacyFile(publicKey)
-        } finally { CFRelease(publicKey) }
+    // Use the ordinary authenticated operation to repair a missing public item. The
+    // caller has already checked a generated key against its catalog fingerprint.
+    private suspend fun maintainPublicKey(publicKey: SecKeyRef, wrappingKeyId: String) {
+        validatePublicKey(publicKey)
+        currentCoroutineContext().ensureActive()
+        // Check before adding: Keychain uniqueness also includes the key's public
+        // hash, so a conflicting key with the same tag is not necessarily duplicate.
+        val stored = copyPublicKey(wrappingKeyId)
+        if (stored != null) {
+            try { if (!publicData(stored).isEqualToData(publicData(publicKey))) throw VaultKeyUnavailableException() }
+            finally { CFRelease(stored) }
+        } else storeVerifiedPublicKey(publicKey, wrappingKeyId)
+        if (wrappingKeyId == historicalKey.id) removeVerifiedLegacyFile(publicKey)
     }
 
     private fun decrypt(privateKey: SecKeyRef, wrapped: ByteArray): ByteArray? = withData(wrapped) { input -> memScoped {
@@ -288,6 +402,14 @@ internal class IosRecordKeys(private val dao: PasswordDao) {
         if (SecKeyGetBlockSize(key) != 256uL || !SecKeyIsAlgorithmSupported(key, kSecKeyOperationTypeEncrypt,
                 kSecKeyAlgorithmRSAEncryptionOAEPSHA256)) throw VaultKeyUnavailableException()
     }
+    private fun fingerprint(key: SecKeyRef): ByteArray {
+        val data = publicData(key)
+        if (data.length == 0uL || data.length > 1024uL) throw VaultKeyUnavailableException()
+        return ByteArray(32).also { hash ->
+            hash.usePinned { CC_SHA256(data.bytes, data.length.toUInt(), it.addressOf(0).reinterpret()) }
+        }
+    }
+
     private fun publicData(key: SecKeyRef): NSData =
         CFBridgingRelease(SecKeyCopyExternalRepresentation(key, null)) as? NSData ?: throw VaultKeyUnavailableException()
     private fun ByteArray.asData(): NSData = usePinned { NSData.create(bytes = it.addressOf(0), length = size.toULong()) }

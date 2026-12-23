@@ -48,6 +48,7 @@ class SessionVaultCryptoTest {
         var pause: suspend () -> Unit = {}
         fun unlock(key: ByteArray, id: String? = null) = acceptAuthenticatedKey(key, id)
         override suspend fun seal(plaintext: ByteArray, recordId: String): SealedPassword = error("Not used by session tests")
+        override suspend fun seal(plaintext: ByteArray, recordId: String, wrappingKeyId: String): SealedPassword = error("Not used by session tests")
         override suspend fun decrypt(key: ByteArray, record: SealedPassword, aad: ByteArray): ByteArray {
             operationKey = key
             pause()
