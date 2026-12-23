@@ -34,10 +34,10 @@ internal fun BackupSelectionContent(state: BackupSelectionState, onAction: (Back
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LiloSpacing.Item)) {
         AppText(text = Res.string.backup_select_data, textType = TextType.Body,
             color = LiloExtendedTheme.colors.textSecondary)
-        BackupSection.entries.forEach { section ->
+        state.sections.forEach { (section, sectionState) ->
             BackupSectionRow(
                 section = section,
-                state = state.sections.getValue(section),
+                state = sectionState,
                 onToggle = { onAction(BackupSelectionAction.ToggleSection(section)) },
                 onRetry = { onAction(BackupSelectionAction.RetryCount(section)) },
             )

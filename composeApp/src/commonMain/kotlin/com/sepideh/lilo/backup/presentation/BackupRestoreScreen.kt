@@ -69,7 +69,11 @@ internal fun BackupRestoreScreen(
                 expanded = expandedCard == BackupCard.Create,
                 onToggle = { expandedCard = BackupCard.Create.takeUnless { it == expandedCard } },
             ) {
-                BackupSelectionContent(state = state, onAction = onAction)
+                // Only Passwords is available in the initial release.
+                BackupSelectionContent(
+                    state = state.copy(sections = state.sections.filterKeys { it == BackupSection.Passwords }),
+                    onAction = onAction,
+                )
             }
             BackupRestoreExpandableCard(
                 title = stringResource(Res.string.backup_restore_card_title),
