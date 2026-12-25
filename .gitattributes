@@ -1,0 +1,8 @@
+# Keep the Android libsodium checksums stable across Git checkout settings.
+/scripts/build-android-sodium.sh text eol=lf
+/composeApp/src/androidMain/cpp/** text eol=lf
+/composeApp/src/androidMain/kotlin/com/sepideh/lilo/backup/data/crypto/AndroidSodium.kt text eol=lf
+/composeApp/src/androidMain/resources/META-INF/libsodium-LICENSE.txt text eol=lf
+/composeApp/src/androidMain/jniLibs/*/liblilo_sodium.so binary
+/third-party/libsodium/checksums.sha256 text eol=lf
+/third-party/libsodium/*.tar.gz* binary

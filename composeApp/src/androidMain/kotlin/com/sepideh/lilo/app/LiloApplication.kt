@@ -8,6 +8,7 @@ import coil3.SingletonImageLoader
 import coil3.memory.MemoryCache
 import com.google.firebase.FirebaseApp
 import com.sepideh.lilo.BuildConfig
+import com.sepideh.lilo.backup.di.androidBackupModule
 import com.sepideh.lilo.fcm.LiloFirebaseMessagingService
 import com.google.firebase.messaging.FirebaseMessaging
 import com.sepideh.lilo.core.di.initKoin
@@ -31,6 +32,7 @@ class LiloApplication : Application(), SingletonImageLoader.Factory {
         initKoin {
             if (!BuildConfig.DEBUG) logger(EmptyLogger())
             androidContext(this@LiloApplication)
+            modules(androidBackupModule)
         }
 
         FirebaseApp.initializeApp(this)

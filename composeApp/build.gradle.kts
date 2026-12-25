@@ -1,6 +1,8 @@
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.io.File
+import java.security.MessageDigest
+import java.util.HexFormat
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
@@ -94,6 +96,7 @@ fun releaseSigningValue(name: String): String? =
     providers.gradleProperty(name).orNull
 
 android {
+    sourceSets["main"].jniLibs.srcDir("src/androidMain/jniLibs")
     applicationVariants.all {
         outputs.all {
             val outputImpl = this as com.android.build.gradle.internal.api.BaseVariantOutputImpl
@@ -112,6 +115,8 @@ android {
         versionName = "1.0.1"
     }
     packaging {
+        // ndk-build already stripped these binaries. Preserve the verified bytes on every host.
+        jniLibs.keepDebugSymbols += "**/liblilo_sodium.so"
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
@@ -153,6 +158,45 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
 }
+
+// Verify the reviewed inputs and all ABI outputs together, without running any native tools.
+val verifySodiumBinaries = tasks.register("verifySodiumBinaries") {
+    group = "verification"
+    val root = rootProject.projectDir
+    val main = file("src/androidMain")
+    val minSdk = android.defaultConfig.minSdk
+    val manifest = root.resolve("third-party/libsodium/checksums.sha256")
+    val archives = rootProject.fileTree("third-party/libsodium") { include("libsodium-*.tar.gz") }
+    val bridge = fileTree("src/androidMain/cpp") { exclude("**/.DS_Store") }
+    val libraries = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64").map {
+        main.resolve("jniLibs/$it/liblilo_sodium.so")
+    }
+    val packaged = fileTree("src/androidMain/jniLibs") { include("**/liblilo_sodium.so") }
+
+    doLast {
+        val rebuild = "Rebuild with sh scripts/build-android-sodium.sh. See third-party/libsodium/README.txt."
+        check(packaged.files == libraries.toSet()) { "Unexpected or missing libsodium ABI. $rebuild" }
+        val archive = archives.files.singleOrNull() ?: error("Expected one libsodium source archive. $rebuild")
+        val checked = listOf(
+            root.resolve("scripts/build-android-sodium.sh"), archive, File("$archive.sig"),
+            main.resolve("resources/META-INF/libsodium-LICENSE.txt"),
+            main.resolve("kotlin/com/sepideh/lilo/backup/data/crypto/AndroidSodium.kt"),
+        ) + bridge.files.sortedBy { it.invariantSeparatorsPath } + libraries
+
+        val lines = manifest.readLines()
+        check(lines.firstOrNull() == "# minSdk=$minSdk" && lines.size == checked.size + 1) {
+            "The libsodium build configuration or file list changed. $rebuild"
+        }
+        val sha256 = MessageDigest.getInstance("SHA-256")
+        checked.forEachIndexed { index, file ->
+            val path = file.relativeTo(root).invariantSeparatorsPath
+            val hash = HexFormat.of().formatHex(sha256.digest(file.readBytes()))
+            check(lines[index + 1] == "$hash  $path") { "Unverified libsodium file $path. $rebuild" }
+        }
+    }
+}
+
+tasks.named("preBuild") { dependsOn(verifySodiumBinaries) }
 
 // AGP omits validateSigningRelease when credentials are incomplete, so explicitly
 // gate packaging. Compilation/R8 checks can still run without a private key.
