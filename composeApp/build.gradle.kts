@@ -43,6 +43,7 @@ kotlin {
             implementation(libs.androidx.test.junit)
             implementation(libs.androidx.test.runner)
             implementation(libs.kotlin.test)
+            implementation(libs.kotlinx.coroutines.test)
         }
         androidMain.dependencies {
             implementation(libs.coil.compose)

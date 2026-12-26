@@ -21,6 +21,8 @@ interface NoteDao {
     suspend fun upsertWithGroup(note: NoteEntity): Long {
         val groupId = note.groupId?.takeIf { groupExists(it) }
         val insertedId = upsertNote(note.copy(groupId = groupId))
+        // Room Upsert returns the generated ID on insert and -1 on update.
+        // Return the original note ID when updating an existing note.
         return if (note.id == 0L) insertedId else note.id
     }
 
