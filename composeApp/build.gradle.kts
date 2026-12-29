@@ -12,6 +12,7 @@ plugins {
     alias(libs.plugins.room)
     alias(libs.plugins.firebase)
     alias(libs.plugins.crashlytics)
+    alias(libs.plugins.ktlint)
 }
 
 kotlin {

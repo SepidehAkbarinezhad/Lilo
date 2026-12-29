@@ -8,4 +8,5 @@ plugins {
     alias(libs.plugins.kotlinMultiplatform) apply false
     alias(libs.plugins.firebase) apply false
     alias(libs.plugins.crashlytics) apply false
+    alias(libs.plugins.ktlint) apply false
 }

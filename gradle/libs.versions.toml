@@ -37,6 +37,7 @@ google-services="4.4.4"
 firebase-bom = "34.8.0"
 firebase-crashlytics = "3.0.6"
 firebaseCommonKtx = "22.0.1"
+ktlint = "15.0.1"
 
 
 [libraries]
@@ -95,3 +96,4 @@ ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 room = { id = "androidx.room", version.ref = "androidx-room" }
 firebase = { id = "com.google.gms.google-services", version.ref = "google-services" }
 crashlytics = { id = "com.google.firebase.crashlytics", version.ref = "firebase-crashlytics" }
+ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlint" }
