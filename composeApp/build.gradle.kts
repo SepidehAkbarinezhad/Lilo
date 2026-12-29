@@ -15,6 +15,15 @@ plugins {
     alias(libs.plugins.ktlint)
 }
 
+val generatedSourcesDir =
+    layout.buildDirectory.dir("generated").get().asFile
+
+ktlint {
+    filter {
+        exclude { it.file.startsWith(generatedSourcesDir) }
+    }
+}
+
 kotlin {
     androidTarget {
         @OptIn(ExperimentalKotlinGradlePluginApi::class)
@@ -22,7 +31,7 @@ kotlin {
             jvmTarget.set(JvmTarget.JVM_11)
         }
     }
-    
+
     listOf(
         iosArm64(),
         iosSimulatorArm64()
