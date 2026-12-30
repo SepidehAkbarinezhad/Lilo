@@ -12,9 +12,8 @@ class NoteGroupRepositoryImpl(private val dao: NoteGroupDao) : NoteGroupReposito
     override fun getAllGroups() = dao.getAllGroups().map { groups -> groups.map { it.toDomain() } }
     override suspend fun getGroupById(id: Long) = dao.getGroupById(id)?.toDomain()
     override suspend fun upsertGroup(group: NoteGroup): Long {
-        val previous = if (group.id != 0L) dao.getGroupById(group.id) else null
-        requireShortNameLength(group.titleEn, previous?.titleEn)
-        requireShortNameLength(group.titleFa, previous?.titleFa)
+        requireShortNameLength(group.titleEn)
+        requireShortNameLength(group.titleFa)
         val id = dao.upsertUnique(group.toEntity())
         return if (group.id == 0L) id else group.id
     }

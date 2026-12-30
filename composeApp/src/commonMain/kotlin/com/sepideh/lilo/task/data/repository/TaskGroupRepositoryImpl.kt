@@ -18,9 +18,8 @@ class TaskGroupRepositoryImpl(
             .map { it.toDomainList() }
 
     override suspend fun addGroup(group: TaskGroup): Long {
-        val previous = if (group.id != 0L) taskGroupDao.getGroupById(group.id) else null
-        requireShortNameLength(group.titleEn, previous?.titleEn)
-        requireShortNameLength(group.titleFa, previous?.titleFa)
+        requireShortNameLength(group.titleEn)
+        requireShortNameLength(group.titleFa)
         val insertedId = taskGroupDao.upsertUnique(group.toEntity())
         return if (group.id == 0L) insertedId else group.id
     }
