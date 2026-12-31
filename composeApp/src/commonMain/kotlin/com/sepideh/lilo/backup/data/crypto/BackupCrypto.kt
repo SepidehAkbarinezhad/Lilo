@@ -19,6 +19,11 @@ internal fun interface BackupSink {
 }
 
 /**
+ *     .lilo → cryptographic header (40 bytes) → encrypted payload
+ *     Header   | Argon2id salt (16) | Secretstream header (24) |
+ *     Payload  | zero or more MESSAGE frames | one FINAL frame |
+ *
+ * The header is unencrypted. Frame boundaries are independent of logical entry boundaries.
  * Takes ownership of the passphrase bytes (exact UTF-8) and clears them even on failure.
  * The outer format supplies its serialized public header as associated data. Plaintext
  * delivered during decryption is provisional until the whole operation succeeds.
@@ -43,20 +48,20 @@ internal class BackupCrypto(private val sodium: BackupSodium) {
         try {
             require(passphrase.size in 1..4096 && associatedData.size <= 4096)
             withContext(Dispatchers.Default) {
-                val header = ByteArray(SALT_BYTES + STREAM_HEADER_BYTES)
-                if (!encrypt && source.fillBuffer(header) != header.size) throw InvalidBackupStreamException()
+                val cryptoHeader = ByteArray(SALT_BYTES + STREAM_HEADER_BYTES)
+                if (!encrypt && source.fillBuffer(cryptoHeader) != cryptoHeader.size) throw InvalidBackupStreamException()
                 val aad = associatedData.copyOf()
                 val input = ByteArray(if (encrypt) CHUNK_BYTES else CHUNK_BYTES + OVERHEAD)
                 val output = ByteArray(if (encrypt) CHUNK_BYTES + OVERHEAD else CHUNK_BYTES)
                 val state = derivation.withLock {
                     currentCoroutineContext().ensureActive()
-                    sodium.initialize(passphrase, header, encrypt)
+                    sodium.initialize(passphrase, cryptoHeader, encrypt)
                 }
                 try {
                     passphrase.fill(0)
                     // A native KDF call cannot be interrupted by coroutine cancellation.
                     currentCoroutineContext().ensureActive()
-                    if (encrypt) sink.write(header, header.size)
+                    if (encrypt) sink.write(cryptoHeader, cryptoHeader.size)
                     while (true) {
                         val size = source.fillBuffer(input)
                         if (!encrypt && size < OVERHEAD) throw InvalidBackupStreamException()
@@ -88,23 +93,24 @@ internal class BackupCrypto(private val sodium: BackupSodium) {
         }
     }
 
-    private suspend fun BackupSource.fillBuffer(buffer: ByteArray): Int {
-        var offset = 0
-        while (offset < buffer.size) {
-            currentCoroutineContext().ensureActive()
-            val count = read(buffer, offset, buffer.size - offset)
-            currentCoroutineContext().ensureActive()
-            if (count == -1) break
-            check(count in 1..(buffer.size - offset)) { "Invalid backup source read" }
-            offset += count
-        }
-        return offset
-    }
-
     private companion object {
         const val SALT_BYTES = 16
         const val STREAM_HEADER_BYTES = 24
         const val CHUNK_BYTES = 64 * 1024
         const val OVERHEAD = 17
     }
+}
+
+/** Both the public header and encrypted frames may arrive in short reads. */
+internal suspend fun BackupSource.fillBuffer(buffer: ByteArray): Int {
+    var offset = 0
+    while (offset < buffer.size) {
+        currentCoroutineContext().ensureActive()
+        val count = read(buffer, offset, buffer.size - offset)
+        currentCoroutineContext().ensureActive()
+        if (count == -1) break
+        check(count in 1..(buffer.size - offset)) { "Invalid backup source read" }
+        offset += count
+    }
+    return offset
 }
