@@ -28,3 +28,4 @@ captures
 *.md
 !/AGENTS.md
 !docs/feature-colors.md
+!docs/backup-format.md
